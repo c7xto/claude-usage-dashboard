@@ -32,6 +32,7 @@
   <div class="acts">
     <button class="word" id="refresh">Read new chats</button>
     <button class="word" id="names" aria-pressed="false">Hide names</button>
+    <select id="currency" aria-label="Currency" title="Choose your currency"><option value="USD">USD</option></select>
     <button class="theme" id="theme" role="switch" aria-checked="false" aria-label="Dark theme"><span class="t-l"><svg><use href="#sun"/></svg>Light</span><span class="t-d"><svg><use href="#moon"/></svg>Dark</span></button>
   </div>
   <form class="own" id="own" hidden><label>From <input type="date" id="first" required></label><label>to <input type="date" id="last" required></label><button>Show</button></form>
@@ -66,7 +67,7 @@
   <section class="plate full tips-plate" id="tips">
     <h2>How to use less</h2>
     <ol class="tips" id="tipList"></ol>
-    <form class="plan" id="plan"><label for="planPrice">I pay Claude each month</label><span class="dollar">$<input id="planPrice" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="100"></span><output id="planOut" for="planPrice">Type what you pay to see if it is worth it.</output></form>
+    <form class="plan" id="plan"><label for="planPrice">I pay Claude each month</label><span class="dollar"><span id="planSign">$</span><input id="planPrice" type="number" min="0" step="any" inputmode="decimal" placeholder="100"></span><output id="planOut" for="planPrice">Type what you pay to see if it is worth it.</output></form>
   </section>
 
   <section class="plate full" id="chats">
@@ -121,7 +122,7 @@
     </dl>
   </section>
 </main>
-<footer><p>Everything here stays on your computer. The page reads the records Claude Code keeps and never changes them. It cannot see how much of your plan is left; check that in <a href="https://claude.ai/settings/usage" target="_blank" rel="noopener">Claude’s settings</a>. Made by the community, not by Anthropic. The pictures follow Isotype, a 1920s way of drawing numbers so that everyone can read them.</p></footer>
+<footer><p>Your chats stay on your computer. If you choose a currency other than dollars, the page asks the internet for the day’s exchange rates, and sends nothing about you. It reads the records Claude Code keeps and never changes them. It cannot see how much of your plan is left; check that in <a href="https://claude.ai/settings/usage" target="_blank" rel="noopener">Claude’s settings</a>. Made by the community, not by Anthropic. The pictures follow Isotype, a 1920s way of drawing numbers so that everyone can read them.</p></footer>
 
 <section class="reading" id="reading" hidden aria-labelledby="readTitle">
   <canvas id="papers" aria-hidden="true"></canvas>

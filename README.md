@@ -111,6 +111,7 @@ Click any chat. You see how it grew, what it cost, and what Claude did in it.
 | **What Claude did** | How often it ran commands, opened files or searched the web |
 | **What Claude costs** | Today's prices, and older versions too |
 | **What the words mean** | Token, step, helper and memory, each in a sentence or two |
+| **Any currency** | Dollars, euros, rupees, dirhams and 150 more. The page remembers your choice |
 | **Light and dark** | A switch at the top. The page remembers your choice |
 | **Hide names** | Turns names into "Chat 1" and "Project 1", so you can share a screenshot |
 
@@ -123,7 +124,8 @@ It also cannot see how much of your plan is left. For that, look in [Claude's se
 ## Your chats stay with you
 
 - The page opens only on **your computer**. Other computers and other websites cannot read it.
-- It **sends nothing** to anyone. There are no accounts, no cookies and no tracking.
+- It **sends nothing about you** to anyone. There are no accounts, no cookies and no tracking.
+- With US dollars it never uses the internet. If you choose **another currency**, it asks a [free public list](https://github.com/fawazahmed0/exchange-api) for exchange rates, at most once a day. If that fails, it uses the rates that came with it.
 - It **never changes** your Claude Code records. It only reads them.
 - It keeps a small copy of the numbers, with chat names, project names and dates, in a folder called `.claude-usage-dashboard` in your home folder. Delete that folder and the copy is gone.
 
@@ -173,6 +175,7 @@ A model that is not in the price list counts as $0 and is shown as "price unknow
 | `start.py` | Starts everything |
 | `app/engine.py` | Reads the records and does the sums |
 | `app/prices.json` | The prices |
+| `app/rates.py`, `app/rates.json` | The exchange rates |
 | `app/server.py` | Shows the page to your browser |
 | `app/demo.py` | Makes the made-up chats |
 | `app/web/` | The page itself |
@@ -247,6 +250,15 @@ Open `app/prices.json` in any text editor, change the number or copy a line for 
 </details>
 
 <details>
+<summary><b>Which exchange rate does it use?</b></summary>
+
+<br>
+
+Today's rate, for everything, also for work you did last month. The page shows the rate and its date under **What Claude costs**. Your bank may use a slightly different one.
+
+</details>
+
+<details>
 <summary><b>How do I stop it or remove it?</b></summary>
 
 <br>
@@ -265,6 +277,6 @@ python -m unittest discover -s tests
 
 ## Thanks
 
-The pictures follow [Isotype](https://en.wikipedia.org/wiki/Isotype_(picture_language)), a way of drawing numbers from the 1920s. Its rule is simple: show a bigger number with more pictures, not with a bigger picture. The letters are [Figtree](https://github.com/erikdkennedy/figtree), under its own [open licence](app/web/figtree-LICENSE.txt).
+The pictures follow [Isotype](https://en.wikipedia.org/wiki/Isotype_(picture_language)), a way of drawing numbers from the 1920s. Its rule is simple: show a bigger number with more pictures, not with a bigger picture. The letters are [Figtree](https://github.com/erikdkennedy/figtree), under its own [open licence](app/web/figtree-LICENSE.txt). The exchange rates come from the free [exchange-api](https://github.com/fawazahmed0/exchange-api).
 
 Free to use under the [MIT licence](LICENSE). Made by the community. Not made or approved by Anthropic.

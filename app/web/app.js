@@ -20,9 +20,14 @@ const use = id => { const s = document.createElementNS('http://www.w3.org/2000/s
 
 // ---------- words and numbers ----------
 const whole = n => Math.round(n).toLocaleString('en-US');
-const money = n => n > 0 && n < 1 ? 'under $1' : '$' + whole(n);
-const cents = n => n >= 100 ? money(n) : '$' + n.toFixed(2);
-const price = n => '$' + (Number.isInteger(n) ? n : n.toFixed(2));
+// All sums are kept in dollars. These turn them into the chosen currency at the very end.
+let coin = 'USD', rates = {date: '', rates: {USD: 1}};
+const rate = () => rates.rates[coin];
+const cash = (v, o) => new Intl.NumberFormat('en-US', {style: 'currency', currency: coin, currencyDisplay: coin === 'USD' ? 'narrowSymbol' : 'symbol', ...o}).format(v);
+const big = v => v >= 1e7 ? cash(v, {notation: 'compact', compactDisplay: 'long', maximumFractionDigits: 1}) : cash(v, {maximumFractionDigits: 0, minimumFractionDigits: 0});
+const money = n => { const v = n * rate(); return v > 0 && v < 1 ? 'under ' + big(1) : big(v) };
+const cents = n => { const v = n * rate(); return v >= 100 ? big(v) : v > 0 && v < 1 && cash(1) === big(1) ? 'under ' + big(1) : cash(v) };
+const price = n => { const v = n * rate(); return coin === 'USD' ? big(v) === '$' + v ? big(v) : cash(v) : v >= 100 ? big(v) : cash(v, {minimumFractionDigits: 0, maximumFractionDigits: v < 1 ? 4 : 2}) };
 const many = (n, one, more) => whole(n) + ' ' + (Math.round(n) === 1 ? one : more || one + 's');
 const short = n => n >= 1e9 ? +(n / 1e9).toFixed(1) + ' billion' : n >= 1e6 ? +(n / 1e6).toFixed(1) + ' million' : n >= 1e4 ? whole(n / 1000) + ',000' : whole(n);
 const words = tokens => tokens * .75;
@@ -104,23 +109,27 @@ function drawTop(d) {
   $('story').replaceChildren(...(t.steps ? ['You had ', b(many(d.chats.length, 'chat')), ' and Claude took ', b(many(t.steps, 'step')), '. It wrote ', b(short(words(t.output)) + ' words'), books >= 1 ? `, as many as ${many(books, 'real book')},` : '', ' and read ', b(short(words(t.input + t.read + t.written))), '.', ...(t.helper ? [' Helpers did ', b(share(t.helper, t.cost)), ' of the work.'] : [])] : ['Nothing in this time. Choose a longer time at the top.']));
 }
 
-const METRICS = {cost: [v => v, money], steps: [v => v, v => many(v, 'step')], output: [words, v => short(v) + ' words']};
+const METRICS = {cost: [v => v * rate(), v => money(v / rate())], steps: [v => v, v => many(v, 'step')], output: [words, v => short(v) + ' words']};
 function keyText(k, unit, long) {
   if (unit === 'hour') return long ? `${hour(+k)} to ${hour(+k + 1)}` : hour(+k);
   if (unit === 'month') return day(k, long ? {month: 'long', year: 'numeric'} : {month: 'short'});
   return day(k, long ? {weekday: 'long', day: 'numeric', month: 'long'} : data.days <= 10 ? {weekday: 'short'} : {day: 'numeric', month: 'short'});
 }
-const unitMoney = v => v >= 1 ? '$' + whole(v) : '$' + v.toFixed(2);
+// Units are round in the chosen currency, so they are already converted.
+const unitMoney = v => v >= 1 ? big(v) : cash(v, {minimumFractionDigits: 2, maximumFractionDigits: 6});
+const plainMoney = v => v < 1 ? '<1' : v >= 1e4 ? new Intl.NumberFormat('en-US', {notation: 'compact', maximumFractionDigits: 1}).format(v) : whole(v);
 function drawStacks(d) {
   const [conv, format] = METRICS[metric], fams = Object.keys(FAMILIES), box = $('stacks');
   const list = d.series.map(s => ({key: s.key, f: fams.map(f => [f, conv(s[f]?.[metric] || 0)]).filter(x => x[1])})).map(s => ({...s, sum: s.f.reduce((a, x) => a + x[1], 0)}));
   const max = Math.max(...list.map(s => s.sum), 0), few = list.length <= 10, room = box.clientHeight - 34, one = unitFor(max, few ? 18 : 24), high = Math.max(1, Math.ceil(max / one)), gap = room / high > 14 ? 3 : 1;
   box.style.setProperty('--h', Math.min(34, Math.floor(room / high) - gap) + 'px'); box.style.setProperty('--gap', gap + 'px');
+  // A long currency name does not fit above a narrow pile, so there the number stands alone.
+  const wide = Math.max(...list.map(s => big(s.sum).length)) * 9.5 < box.clientWidth / list.length, pileLabel = v => wide ? money(v / rate()) : plainMoney(v);
   box.replaceChildren(...list.map((s, x) => {
     const at = v => { let sum = 0; return (s.f.find(([, y]) => (sum += y) > v) || s.f.at(-1))[0] };
     const name = keyText(s.key, d.unit, true), all = s.sum ? format(s.sum) : 'nothing';
     const pile = h('div', {class: 'pile', tabindex: 0, role: 'img', 'aria-label': `${name}: ${all}`},
-      pieces(s.sum / one, (i, w) => book(at((i + w / 2) * one), {'--w': w, '--i': x * 260 / list.length + i * 38})), few && s.sum ? h('em', {}, metric === 'output' ? short(s.sum) : metric === 'steps' ? whole(s.sum) : money(s.sum)) : null);
+      pieces(s.sum / one, (i, w) => book(at((i + w / 2) * one), {'--w': w, '--i': x * 260 / list.length + i * 38})), few && s.sum ? h('em', {}, metric === 'output' ? short(s.sum) : metric === 'steps' ? whole(s.sum) : pileLabel(s.sum)) : null);
     return hover(pile, () => {
       const r = (pile.querySelector('.book:last-of-type') || pile).getBoundingClientRect(), p = pile.getBoundingClientRect();
       return [{left: p.left, width: p.width, top: s.sum ? r.top - 26 : p.bottom - 20, bottom: p.bottom}, h('b', {}, `${name}: ${all}`), ...(s.f.length > 1 ? s.f.map(([f, v]) => h('div', {}, h('span', {}, FAMILIES[f]), h('span', {}, format(v)))) : [])];
@@ -180,7 +189,7 @@ function drawMoney(d) {
   if (!all) { $('coins').replaceChildren(); $('coinKey').replaceChildren(nothing()); return void ($('saved').textContent = '') }
   const n = shareOut(keys.map(k => p[k]), 100); let i = 0;
   $('coins').replaceChildren(...keys.flatMap((k, x) => Array.from({length: n[x]}, () => { const e = h('i', {class: 'coin', style: {...colour(k), '--i': i++}}); return hover(e, () => [e, h('b', {}, PARTS[k][0]), `${cents(p[k])} in all`]) })));
-  $('coinKey').replaceChildren(...keys.map((k, x) => h('div', {}, h('i', {class: 'coin', style: colour(k)}), h('span', {}, PARTS[k][0]), h('b', {}, n[x] ? '$' + n[x] : 'under $1'), h('small', {}, PARTS[k][1]))));
+  $('coinKey').replaceChildren(...keys.map((k, x) => h('div', {}, h('i', {class: 'coin', style: colour(k)}), h('span', {}, PARTS[k][0]), h('b', {}, n[x] ? big(n[x]) : 'under ' + big(1)), h('small', {}, PARTS[k][1]))));
   $('saved').textContent = d.saved >= 1 ? `Without its memory, Claude would have to read every old message at the full price. That would have added ${money(d.saved)}.` : '';
 }
 
@@ -198,20 +207,20 @@ function drawTips(d) {
 function drawPlan() {
   const paid = +$('planPrice').value; if (!data || !(paid > 0)) return void ($('planOut').textContent = 'Type what you pay to see if it is worth it.');
   const from = new Date(data.today + 'T12:00'); from.setDate(from.getDate() - 29);
-  const worth = Object.entries(data.calendar).reduce((a, [k, v]) => k >= iso(from) ? a + v : a, 0), r = worth / paid;
+  const worth = Object.entries(data.calendar).reduce((a, [k, v]) => k >= iso(from) ? a + v : a, 0), r = worth * rate() / paid;
   $('planOut').textContent = `In the last 30 days Claude did work worth ${money(worth)}. ` + (r >= 1.05 ? `That is ${r >= 10 ? whole(r) : r.toFixed(1)} times what you pay.` : `That is less than what you pay, so a smaller plan may be enough.`);
 }
 
 const COLS = [['title', 'Chat'], ['cost', 'Worth'], ['steps', 'Steps', 'hide'], ['peak', 'Longest', 'hide'], ['last', 'Last used', 'hide']];
 function drawChats(d) {
-  const q = $('search').value.trim().toLowerCase(), one = unitFor(d.chats[0]?.cost || 0, 10);
+  const q = $('search').value.trim().toLowerCase(), one = unitFor((d.chats[0]?.cost || 0) * rate(), 10);
   const list = d.chats.filter(c => (!project || c.project === project) && (!q || (chatName(c) + ' ' + projectName(c.project)).toLowerCase().includes(q)));
   list.sort((a, b) => { const x = a[sort.k], y = b[sort.k]; return (typeof x === 'string' ? x.localeCompare(y) : x - y) * (sort.up ? 1 : -1) });
   $('chatUnit').replaceChildren(...(d.chats.length ? [book('other', {}), `One book is ${unitMoney(one)}`] : []));
   $('chatHead').replaceChildren(h('tr', {}, COLS.flatMap(([k, name, c]) => [h('th', {class: c, 'aria-sort': sort.k === k ? (sort.up ? 'ascending' : 'descending') : null}, h('button', {onclick: () => { sort = {k, up: sort.k === k ? !sort.up : k === 'title'}; drawChats(d) }}, name)), ...(k === 'title' ? [h('td', {class: 'hide'})] : [])])));
   $('chatRows').replaceChildren(...list.slice(0, rows).map(c => h('tr', {onclick: () => openChat(c.id)},
     h('td', {}, h('button', {}, chatName(c)), h('small', {}, `${projectName(c.project)}, mostly ${FAMILIES[c.family]}`)),
-    h('td', {class: 'hide'}, h('div', {class: 'count', 'aria-hidden': 'true'}, pieces(c.cost / one, (i, w) => book(c.family, {'--w': w, '--i': i})))),
+    h('td', {class: 'hide'}, h('div', {class: 'count', 'aria-hidden': 'true'}, pieces(c.cost * rate() / one, (i, w) => book(c.family, {'--w': w, '--i': i})))),
     h('td', {}, h('b', {}, cents(c.cost))), h('td', {class: 'hide'}, whole(c.steps)), h('td', {class: 'hide'}, short(words(c.peak)) + ' words'), h('td', {class: 'hide'}, date(c.last)))));
   if (!list.length) $('chatRows').append(h('tr', {}, h('td', {colspan: 6, class: 'empty'}, q ? 'No chat has these words in its name.' : 'No chats in this time.')));
   $('more').hidden = list.length <= rows; $('more').textContent = `Show more (${whole(list.length - rows)} left)`;
@@ -224,9 +233,9 @@ function drawRest(d) {
   $('men').replaceChildren(...(all ? Object.keys(FAMILIES).filter(f => fam[f]).sort((a, b) => fam[b].cost - fam[a].cost).map(f => h('div', {title: ABOUT[f] || null}, h('p', {}, h('b', {}, FAMILIES[f]), h('small', {}, `${share(fam[f].cost, all)}, ${many(fam[f].steps, 'step')}`)), h('div', {class: 'crowd', style: colour(f), 'aria-hidden': 'true'}, pieces(fam[f].cost / all * 20, (n, w) => icon('man', {'--w': w, '--i': i++}))))) : [nothing()]));
   $('versions').replaceChildren(...d.models.map(m => h('tr', {}, h('td', {}, m.name), h('td', {}, whole(m.steps)), h('td', {}, short(words(m.output))), h('td', {}, m.priced ? cents(m.cost) : 'price unknown'))));
 
-  const p = d.projects, one = unitFor(p[0]?.cost || 0, 16);
+  const p = d.projects, one = unitFor((p[0]?.cost || 0) * rate(), 16);
   $('projectUnit').textContent = p.length ? `One folder is ${unitMoney(one)}` : '';
-  $('projectRows').replaceChildren(...(p.length ? p.slice(0, 5).map(x => row(projectName(x.name), cents(x.cost), pieces(x.cost / one, (n, w) => icon('folder', {'--w': w, '--i': n})), () => { project = x.name; rows = 12; drawChats(d); $('chats').scrollIntoView() })) : [nothing()]));
+  $('projectRows').replaceChildren(...(p.length ? p.slice(0, 5).map(x => row(projectName(x.name), cents(x.cost), pieces(x.cost * rate() / one, (n, w) => icon('folder', {'--w': w, '--i': n})), () => { project = x.name; rows = 12; drawChats(d); $('chats').scrollIntoView() })) : [nothing()]));
   $('allProjects').hidden = p.length <= 5;
   $('projectList').replaceChildren(...p.map(x => h('tr', {}, h('td', {}, projectName(x.name), h('small', {}, `${many(x.chats, 'chat')}, ${many(x.steps, 'step')}`)), h('td', {}, cents(x.cost)))));
 
@@ -239,7 +248,7 @@ function drawRest(d) {
 }
 
 function drawPrices() {
-  $('priceText').replaceChildren(`Public prices for 1 million tokens, about 750,000 words. Checked on ${day(priceList.checked, {day: 'numeric', month: 'long', year: 'numeric'})} on `, h('a', {href: priceList.source, target: '_blank', rel: 'noopener'}, 'Anthropic’s price page'), '.');
+  $('priceText').replaceChildren(`Public prices for 1 million tokens, about 750,000 words. Checked on ${day(priceList.checked, {day: 'numeric', month: 'long', year: 'numeric'})} on `, h('a', {href: priceList.source, target: '_blank', rel: 'noopener'}, 'Anthropic’s price page'), '.' + (coin === 'USD' ? '' : ` Anthropic’s prices are in US dollars. Here one dollar is ${cash(rate(), {minimumFractionDigits: 0, maximumFractionDigits: rate() < 100 ? 3 : 0})}, the rate of ${day(rates.date, {day: 'numeric', month: 'long', year: 'numeric'})}.`));
   const line = ([id, p]) => h('tr', {}, h('td', {}, p.name, p.latest && h('small', {}, ABOUT[Object.keys(FAMILIES).find(f => id.includes(f))]), p.long_prompt && h('small', {}, `${p.long_prompt.multiplier} times this price when it reads over ${whole(p.long_prompt.over)} tokens at once.`)), h('td', {}, price(p.input)), h('td', {}, price(p.read)), h('td', {}, price(p.output)));
   const all = Object.entries(priceList.models);
   $('priceNow').replaceChildren(...all.filter(([, p]) => p.latest).map(line)); $('priceOld').replaceChildren(...all.filter(([, p]) => !p.latest).map(line));
@@ -249,6 +258,7 @@ function draw(fresh) {
   const d = data;
   alias = new Map([...d.chats.map((c, i) => [c.id, i + 1]), ...d.projects.map((p, i) => ['p:' + p.name, i + 1])]);
   if (!d.projects.some(p => p.name === project)) project = null;
+  $('coinTitle').textContent = `Out of every ${big(100)}`; $('planSign').textContent = cash(0).replace(/[\d.,\s]/g, '');
   drawTop(d); drawStacks(d); drawHeat(d); drawYear(d); drawMoney(d); drawTips(d); drawChats(d); drawRest(d);
   if (fresh) replay();
 }
@@ -384,7 +394,7 @@ $('planPrice').oninput = () => { store.set('cud-plan', $('planPrice').value); dr
 $('plan').onsubmit = e => e.preventDefault();
 $('csv').onclick = () => {
   const safe = v => { v = String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"' };
-  const lines = [['Chat', 'Project', 'Claude', 'Steps', 'Words written', 'First used', 'Last used', 'Worth in dollars'], ...data.chats.map(c => [chatName(c), projectName(c.project), FAMILIES[c.family], c.steps, Math.round(words(c.output)), iso(new Date(c.first * 1000)), iso(new Date(c.last * 1000)), c.cost.toFixed(2)])];
+  const lines = [['Chat', 'Project', 'Claude', 'Steps', 'Words written', 'First used', 'Last used', 'Worth in ' + coin], ...data.chats.map(c => [chatName(c), projectName(c.project), FAMILIES[c.family], c.steps, Math.round(words(c.output)), iso(new Date(c.first * 1000)), iso(new Date(c.last * 1000)), (c.cost * rate()).toFixed(2)])];
   const a = h('a', {href: URL.createObjectURL(new Blob(['\ufeff' + lines.map(l => l.map(safe).join(',')).join('\r\n')], {type: 'text/csv'})), download: `claude-chats-${data.first}-to-${data.last}.csv`}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 function names() { $('names').setAttribute('aria-pressed', hidden); $('names').textContent = hidden ? 'Show names' : 'Hide names' }
@@ -400,4 +410,25 @@ addEventListener('resize', () => { if (data) drawStacks(data) });
 
 names(); pick('7');
 fetch('/api/prices').then(r => r.json()).then(p => { priceList = p; drawPrices() });
-load(true).catch(() => {}).finally(poll);
+
+// The list says "AED, UAE Dirham", but the closed box has room for the code only.
+const names3 = new Intl.DisplayNames('en', {type: 'currency'});
+function listCurrencies() {
+  $('currency').replaceChildren(...Object.keys(rates.rates).sort().map(c => h('option', {value: c}, c === coin ? c : `${c}, ${names3.of(c)}`)));
+  $('currency').value = coin;
+}
+async function useCurrency(code) {
+  const before = coin, paid = +$('planPrice').value / rate();
+  if (rates.rates[code]) coin = code;
+  // Dollars need no rate, so only another currency ever asks for one.
+  if (coin !== 'USD') { const r = await fetch('/api/rates', {method: 'POST'}).catch(() => null); if (r?.ok) rates = await r.json(); if (!rate()) coin = 'USD' }
+  store.set('cud-coin', coin); listCurrencies();
+  if (paid > 0 && coin !== before) { $('planPrice').value = +(paid * rate()).toPrecision(4); store.set('cud-plan', $('planPrice').value) }
+  if (priceList) drawPrices(); if (data) draw();
+}
+$('currency').onchange = () => useCurrency($('currency').value);
+const ready = fetch('/api/rates').then(r => r.json()).then(r => {
+  rates = r; const mine = store.get('cud-coin'); if (rates.rates[mine]) coin = mine;
+  listCurrencies(); if (coin !== 'USD') useCurrency(coin);
+}).catch(() => {});
+ready.finally(() => load(true).catch(() => {}).finally(poll));

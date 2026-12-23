@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import engine
+from . import engine, rates
 
 WEB = Path(__file__).parent / "web"
 FILES = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
@@ -24,6 +24,7 @@ class Server(ThreadingHTTPServer):
     def __init__(self, port, store, folders, demo=False):
         super().__init__(("127.0.0.1", port), Handler)
         self.store, self.folders, self.demo = store, folders, demo
+        self.rates = rates.Rates(Path.home() / ".claude-usage-dashboard" / "rates.json")
 
     def scan(self):
         job, args = (self.pretend, ()) if self.demo else (self.store.scan, (self.folders,))
@@ -82,6 +83,8 @@ class Handler(BaseHTTPRequestHandler):
                        "folders": len(self.server.folders), **store.counts()})
         elif url.path == "/api/prices":
             self.send(engine.PRICES)
+        elif url.path == "/api/rates":
+            self.send(self.server.rates.now)
         elif url.path == "/api/summary":
             try:
                 first, last = (date.fromisoformat(query[k]) if query.get(k) else None for k in ("first", "last"))
@@ -99,6 +102,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed():
             return
+        if self.path == "/api/rates":
+            return self.send(self.server.rates.update())
         if self.path != "/api/scan":
             return self.send({"error": "Not found."}, status=404)
         self.server.scan()
