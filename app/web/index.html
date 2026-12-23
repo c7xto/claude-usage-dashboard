@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude Usage Dashboard</title>
+<link rel="icon" href="/icon.svg">
+<link rel="preload" href="/figtree-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<svg hidden>
+  <symbol id="man" viewBox="0 0 40 100"><circle cx="20" cy="9" r="8.5"/><path d="M8 20h24a6 6 0 0 1 6 6v30h-6V31h-1.5v69H21.5V61h-3v39H9.5V31H8v25H2V26a6 6 0 0 1 6-6Z"/></symbol>
+  <symbol id="run" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M1 3h22v18H1Zm4 5v2.5L8.5 13 5 15.5V18l7-4v-2Zm8 8v2h6v-2Z"/></symbol>
+  <symbol id="open" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4 1h11l5 5v17H4Zm3 8v2h10V9Zm0 4v2h10v-2Zm0 4v2h7v-2Z"/></symbol>
+  <symbol id="change" viewBox="0 0 24 24"><path d="M17 1l6 6-3 3-6-6ZM12.5 5.5l6 6L7 23H1v-6Z"/></symbol>
+  <symbol id="search-i" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M10 1a9 9 0 0 1 7.2 14.4L23 21l-2 2-5.7-5.7A9 9 0 1 1 10 1Zm0 3.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></symbol>
+  <symbol id="web" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 1a11 11 0 1 1 0 22 11 11 0 0 1 0-22Zm-1.2 3.2C8.9 5.5 7.7 8 7.4 10.8h3.4Zm2.4 0v6.6h3.4C16.3 8 15.1 5.5 13.2 4.2ZM4.1 10.8h1.2c.2-2 .7-3.8 1.5-5.3a8.5 8.5 0 0 0-2.7 5.3Zm14.6 0h1.2a8.5 8.5 0 0 0-2.7-5.3c.8 1.5 1.3 3.3 1.5 5.3ZM4.1 13.2a8.5 8.5 0 0 0 2.7 5.3 14 14 0 0 1-1.5-5.3Zm3.3 0c.3 2.8 1.5 5.3 3.4 6.6v-6.6Zm5.8 0v6.6c1.9-1.3 3.1-3.8 3.4-6.6Zm5.5 0a14 14 0 0 1-1.5 5.3 8.5 8.5 0 0 0 2.7-5.3Z"/></symbol>
+  <symbol id="screen" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M1 3h22v14h-9v2h4v3H6v-3h4v-2H1Zm3 3v8h16V6Z"/></symbol>
+  <symbol id="other-i" viewBox="0 0 24 24"><path d="M2 2h9v9H2ZM13 2h9v9h-9ZM2 13h9v9H2ZM13 13h9v9h-9Z"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M1 4h8l2 3h12v14H1Z"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5.5"/><path d="M11 0h2v4h-2ZM11 20h2v4h-2ZM0 11h4v2H0ZM20 11h4v2h-4ZM2.8 4.2l1.4-1.4L7 5.6 5.6 7ZM17 18.4l1.4-1.4 2.8 2.8-1.4 1.4ZM2.8 19.8 5.6 17 7 18.4l-2.8 2.8ZM17 5.6l2.8-2.8 1.4 1.4L18.4 7Z"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M10 1.5A8.5 8.5 0 0 0 22.5 13 11 11 0 1 1 10 1.5Z"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M4 2 2 4l8 8-8 8 2 2 8-8 8 8 2-2-8-8 8-8-2-2-8 8Z"/></symbol>
+</svg>
+
+<header class="bar">
+  <a class="brand" href="#top"><img src="/icon.svg" alt="" width="34" height="34">Claude usage</a>
+  <div class="tabs" id="tabs" role="group" aria-label="Choose the time">
+    <button data-r="1">Today</button><button data-r="7">7 days</button><button data-r="30">30 days</button><button data-r="0">All time</button><button data-r="own">Pick days</button>
+  </div>
+  <div class="acts">
+    <button class="word" id="refresh">Read new chats</button>
+    <button class="word" id="names" aria-pressed="false">Hide names</button>
+    <button class="theme" id="theme" role="switch" aria-checked="false" aria-label="Dark theme"><span class="t-l"><svg><use href="#sun"/></svg>Light</span><span class="t-d"><svg><use href="#moon"/></svg>Dark</span></button>
+  </div>
+  <form class="own" id="own" hidden><label>From <input type="date" id="first" required></label><label>to <input type="date" id="last" required></label><button>Show</button></form>
+  <div class="thin" id="thin" aria-hidden="true"><i></i></div>
+</header>
+
+<main id="top">
+  <section class="plate first" id="when">
+    <p class="demo" id="demo" hidden>These are made-up chats, so you can look around.</p>
+    <h1><span id="lead">Claude did work</span> worth about <b id="money">$0</b></h1>
+    <p class="compare" id="compare"></p>
+    <div class="show"><div class="stacks" id="stacks"></div><div class="days" id="days" aria-hidden="true"></div></div>
+    <div class="key-row"><p class="unit" id="unit"></p><div class="legend" id="legend"></div>
+      <div class="switch" id="metric" role="group" aria-label="What to count"><span>Count</span><button data-m="cost" aria-pressed="true">money</button><button data-m="steps" aria-pressed="false">steps</button><button data-m="output" aria-pressed="false">words</button></div></div>
+  </section>
+
+  <p class="story" id="story"></p>
+
+  <section class="plate a" id="money-goes">
+    <h2 id="coinTitle">Out of every $100</h2>
+    <div class="show coins-wrap"><div class="coins" id="coins"></div><div class="coin-key" id="coinKey"></div></div>
+    <p class="note">Claude forgets everything between steps, so it reads the whole chat again before each one. That is why long chats cost more. <span id="saved"></span></p>
+  </section>
+
+  <section class="plate b" id="models">
+    <h2>Who did the work</h2>
+    <div class="show"><div class="men" id="men"></div></div>
+    <p class="note">One person is 5% of the work.</p>
+    <details><summary>Show every version</summary><div class="scroll"><table><thead><tr><th>Claude</th><th>Steps</th><th>Words</th><th>Worth</th></tr></thead><tbody id="versions"></tbody></table></div></details>
+  </section>
+
+  <section class="plate full tips-plate" id="tips">
+    <h2>How to use less</h2>
+    <ol class="tips" id="tipList"></ol>
+    <form class="plan" id="plan"><label for="planPrice">I pay Claude each month</label><span class="dollar">$<input id="planPrice" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="100"></span><output id="planOut" for="planPrice">Type what you pay to see if it is worth it.</output></form>
+  </section>
+
+  <section class="plate full" id="chats">
+    <div class="head"><h2>Every chat</h2><p class="unit" id="chatUnit"></p><div class="find"><input type="search" id="search" placeholder="Find a chat" aria-label="Find a chat"><button class="line" id="csv">Save as spreadsheet</button></div></div>
+    <p class="chip" id="chip" hidden></p>
+    <div class="show"><div class="scroll"><table class="list"><thead id="chatHead"></thead><tbody id="chatRows"></tbody></table></div></div>
+    <button class="line" id="more"></button>
+  </section>
+
+  <section class="plate b" id="hours">
+    <h2>Your week, hour by hour</h2>
+    <div class="show"><div class="heat" id="heat"></div></div>
+    <p class="note" id="heatText"></p>
+  </section>
+
+  <section class="plate a" id="projects">
+    <h2>Which projects</h2>
+    <p class="unit" id="projectUnit"></p>
+    <div class="show" id="projectRows"></div>
+    <details id="allProjects"><summary>Show every project</summary><div class="scroll"><table><tbody id="projectList"></tbody></table></div></details>
+  </section>
+
+  <section class="plate full" id="year">
+    <h2>Your last 12 months</h2>
+    <div class="show scroll" id="calScroll"><div class="cal" id="cal"></div></div>
+    <p class="note" id="yearText"></p>
+  </section>
+
+  <section class="plate a" id="tools">
+    <h2>What Claude did</h2>
+    <p class="unit" id="toolUnit"></p>
+    <div class="show" id="toolRows"></div>
+    <details><summary>Show every tool</summary><div class="scroll"><table><tbody id="toolList"></tbody></table></div></details>
+  </section>
+
+  <section class="plate b" id="prices">
+    <h2>What Claude costs</h2>
+    <div class="scroll"><table><thead><tr><th>Claude</th><th>Reads</th><th>Re-reads</th><th>Writes</th></tr></thead><tbody id="priceNow"></tbody></table></div>
+    <details><summary>Show older versions</summary><div class="scroll"><table><thead><tr><th>Claude</th><th>Reads</th><th>Re-reads</th><th>Writes</th></tr></thead><tbody id="priceOld"></tbody></table></div></details>
+    <p class="note" id="priceText"></p>
+  </section>
+
+  <section class="plate full words" id="words">
+    <h2>What the words mean</h2>
+    <dl>
+      <div><dt>Token</dt><dd>A small piece of a word. Claude counts its work in tokens. Four tokens are about three words.</dd></div>
+      <div><dt>Step</dt><dd>One thing Claude did, such as answering you, opening a file or running a command. One message from you can take many steps.</dd></div>
+      <div><dt>Helper</dt><dd>A second Claude that your chat started to do part of the job.</dd></div>
+      <div><dt>Worth</dt><dd>What the work would cost at Anthropic’s public prices. It is not your bill. With a monthly plan you only pay the plan price.</dd></div>
+      <div><dt>Reading again</dt><dd>Going through the older part of the chat before the next step. It is cheap each time, but it happens at every step.</dd></div>
+      <div><dt>Memory</dt><dd>A copy of the chat, kept for up to an hour, that makes reading it again cheap. After a long break it has to be saved again.</dd></div>
+    </dl>
+  </section>
+</main>
+<footer><p>Everything here stays on your computer. The page reads the records Claude Code keeps and never changes them. It cannot see how much of your plan is left; check that in <a href="https://claude.ai/settings/usage" target="_blank" rel="noopener">Claude’s settings</a>. Made by the community, not by Anthropic. The pictures follow Isotype, a 1920s way of drawing numbers so that everyone can read them.</p></footer>
+
+<section class="reading" id="reading" hidden aria-labelledby="readTitle">
+  <canvas id="papers" aria-hidden="true"></canvas>
+  <div class="reading-in">
+    <h2 id="readTitle">Reading your chats</h2>
+    <div class="desk" aria-hidden="true"><div class="open-book" id="openBook"><i class="page left"></i><i class="page right"></i><i class="flip"></i><i class="flip"></i><i class="flip"></i></div></div>
+    <p class="percent" id="readPct">0%</p>
+    <p id="readText"></p>
+    <div class="piles" id="piles" aria-hidden="true"></div>
+    <p class="sr" role="status" id="readStatus"></p>
+    <button class="line" id="skip">Look around while it reads</button>
+  </div>
+</section>
+
+<dialog id="chat" aria-labelledby="chatTitle"></dialog>
+<div class="tip" id="tip" role="tooltip"></div>
+<div class="toast" id="toast" role="alert" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>
