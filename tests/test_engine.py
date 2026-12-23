@@ -143,6 +143,60 @@ class Numbers(unittest.TestCase):
         self.assertAlmostEqual(engine.summary(store, today=self.today)["saved"], 3.8 - 4)
         store.db.close()
 
+    def chat(self, sizes, model="claude-opus-5-6", gap=60, helper=0, chat="c", out=0):
+        """Steps that read `size` tokens again. A size given as (n,) is saved to memory instead."""
+        t = datetime(2026, 12, 23, 1).timestamp()
+        return [(f"{chat}{helper}{i}", chat, t + i * gap, model, "p", helper, 0, out,
+                 0 if isinstance(n, tuple) else n, 0, n[0] if isinstance(n, tuple) else 0, 0, 0, 0)
+                for i, n in enumerate(sizes)]
+
+    def of(self, *chats):
+        store = engine.Store()
+        self.addCleanup(store.db.close)
+        for c in chats:
+            store.add(c)
+        return store, engine.summary(store, self.today, today=self.today)
+
+    def test_only_the_part_over_the_limit_is_waste(self):
+        store, s = self.of(self.chat([100_000, 200_000, 300_000, 400_000]))
+        # 100,000 + 200,000 tokens too many, read again at $0.20 for a million
+        self.assertAlmostEqual(s["waste"]["long"], 0.06)
+        self.assertEqual(engine.chat_detail(store, "c")["over"], 3)
+        self.assertAlmostEqual(engine.chat_detail(store, "c")["long"], 0.06)
+
+    def test_helpers_do_not_make_a_chat_long(self):
+        self.assertEqual(self.of(self.chat([500_000], helper=1))[1]["waste"]["long"], 0)
+
+    def test_a_break_counts_only_when_the_chat_is_saved_again(self):
+        self.assertAlmostEqual(self.of(self.chat([(50_000,), (50_000,)], gap=3700))[1]["waste"]["back"], 0.4)
+        self.assertEqual(self.of(self.chat([(50_000,), (50_000,)], gap=3500))[1]["waste"]["back"], 0)
+        self.assertEqual(self.of(self.chat([(50_000,), 50_000], gap=3700))[1]["waste"]["back"], 0)
+
+    def test_small_jobs_are_compared_with_sonnet(self):
+        _, s = self.of(self.chat([50_000] * 3, out=100), self.chat([50_000] * 30, chat="long"),
+                       self.chat([50_000], chat="sonnet", model="claude-sonnet-5-6"))
+        cost = 3 * (0.01 + 0.002)
+        self.assertEqual(s["waste"]["small_chats"], 1)
+        self.assertAlmostEqual(s["waste"]["small"], cost / 2)
+
+    def test_tips_name_the_chat_and_the_saving(self):
+        _, s = self.of(self.chat([1_000_000] * 40, chat="big"), self.chat([210_000] * 2, chat="less"))
+        t = s["tips"][0]
+        self.assertEqual((t["kind"], t["chat"], t["count"], t["step"]), ("long", "big", 2, 1))
+        self.assertAlmostEqual(t["value"], s["waste"]["long"])
+        self.assertAlmostEqual(t["own"], 40 * 0.16)
+
+    def test_waste_is_never_more_than_the_cost_and_tokens_add_up(self):
+        for first in (self.today, self.today - timedelta(6), None):
+            s = engine.summary(self.store, first, today=self.today)
+            self.assertLess(sum(s["waste"][k] for k in ("long", "back", "small")), s["total"]["cost"])
+            self.assertTrue(all(0 <= c["save"] <= c["cost"] for c in s["chats"]))
+            self.assertLessEqual(len(s["tips"]), 4)
+            tokens = sum(s["total"][k] for k in ("input", "read", "written", "output"))
+            for name in ("models", "projects", "chats"):
+                self.assertEqual(sum(x["tokens"] for x in s[name]), tokens, name)
+            self.assertEqual(s["total"]["tokens"], tokens)
+
     def test_no_records(self):
         store = engine.Store()
         s = engine.summary(store, today=self.today)

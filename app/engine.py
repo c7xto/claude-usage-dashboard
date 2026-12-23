@@ -11,7 +11,9 @@ import sqlite3
 import threading
 from collections import defaultdict
 from datetime import date, datetime, timedelta
+from functools import lru_cache
 from pathlib import Path
+from statistics import median
 
 PRICES = json.loads((Path(__file__).parent / "prices.json").read_text(encoding="utf-8"))
 FAMILIES = ("opus", "fable", "sonnet", "haiku")
@@ -27,8 +29,13 @@ CREATE TABLE IF NOT EXISTS titles (chat TEXT PRIMARY KEY, title TEXT, rank INTEG
 """
 
 
+LONG = 200_000        # tokens: past this, every step of a chat carries a lot of old text
+LIGHT_START = 30_000  # tokens: a chat that starts with few extra tools and instructions
+SMALL = {"steps": 15, "output": 6_000, "peak": 100_000}  # a job that a cheaper Claude can usually do
+
 # ---------- prices ----------
 
+@lru_cache(maxsize=None)
 def find_price(model):
     """The price entry for a model id, or None when the model is not in prices.json."""
     best = None
@@ -41,6 +48,7 @@ def find_price(model):
     return PRICES["models"].get(best)
 
 
+@lru_cache(maxsize=None)
 def family(model):
     if "mythos" in model:
         return "fable"
@@ -68,6 +76,20 @@ def price_step(model, inp, out, read, w5, w1, searches=0, fast=0, us=0):
         "new": inp * p["input"] * k,
         "search": searches * PRICES["web_search"],
     }
+
+
+def newest(fam):
+    """The model id of the newest Claude in a family."""
+    return next(m for m, p in PRICES["models"].items() if p.get("latest") and fam in m)
+
+
+def cost_with(s, other):
+    """What the same step would cost with another Claude."""
+    p, q = find_price(s["model"]), find_price(other)
+    if not p:
+        return s["cost"]
+    ratio = {"write": q["output"] / p["output"], "reread": q["read"] / p["read"], "search": 1}
+    return min(s["cost"], sum(v * ratio.get(k, q["input"] / p["input"]) for k, v in s["parts"].items()))
 
 
 # ---------- reading the records ----------
@@ -256,6 +278,7 @@ class Store:
                     "model": r[3], "project": r[4], "helper": r[5], "input": r[6], "output": r[7],
                     "read": r[8], "written": r[9] + r[10], "w1": r[10], "searches": r[11], "fast": r[12],
                     "parts": parts or {}, "cost": sum(parts.values()) if parts else 0.0, "priced": bool(parts)})
+            _mark_waste(steps)
             tools = defaultdict(list)
             for step, name in self.db.execute("SELECT step, name FROM tools"):
                 tools[step].append(name)
@@ -266,19 +289,47 @@ class Store:
 
 # ---------- the numbers ----------
 
+def _size(s):
+    return s["input"] + s["read"] + s["written"]
+
+
+def _mark_waste(steps):
+    """Add to every step the money that a new chat would have saved, in two separate amounts:
+    "long" for reading again what is over LONG tokens, "back" for saving a chat again after a break."""
+    seen = {}
+    for s in steps:
+        s["long"], s["back"], s["over"] = 0.0, 0.0, None
+        if s["helper"]:
+            continue
+        size, chat = _size(s), seen.setdefault(s["chat"], {"n": 0, "ts": s["ts"]})
+        chat["n"] += 1
+        s["n"] = chat["n"]
+        if size > LONG:
+            chat.setdefault("over", s["n"])
+        s["over"] = chat.get("over")
+        if size > LONG and s["read"]:
+            s["long"] = s["parts"].get("reread", 0) * min(size - LONG, s["read"]) / s["read"]
+        # Claude keeps a chat in memory for up to an hour. After that all of it is saved again.
+        if s["ts"] - chat["ts"] > 3600 and size > 20_000 and s["written"] > size / 2:
+            s["back"] = s["parts"].get("remember", 0)
+        chat["ts"] = s["ts"]
+
+
 def model_name(model):
     p = find_price(model)
     return p["name"] if p else model.replace("claude-", "")
 
 
 def _bucket():
-    return {"cost": 0.0, "steps": 0, "output": 0}
+    return {"cost": 0.0, "steps": 0, "output": 0, "input": 0, "read": 0, "written": 0, "tokens": 0}
 
 
 def _count(b, s):
     b["cost"] += s["cost"]
     b["steps"] += 1
-    b["output"] += s["output"]
+    for k in ("output", "input", "read", "written"):
+        b[k] += s[k]
+    b["tokens"] += _size(s) + s["output"]
 
 
 def _keys(first, last, unit):
@@ -305,9 +356,9 @@ def summary(store, first=None, last=None, today=None):
     # One day is compared with a normal day (the 14 days before); longer times with the time before.
     back = 14 if length == 1 else length
     before = start - timedelta(days=back)
-    earlier, earlier_days = 0.0, set()
+    earlier, earlier_days, earlier_waste = 0.0, set(), 0.0
 
-    total = {**_bucket(), "input": 0, "read": 0, "written": 0, "helper": 0.0, "searches": 0, "fast": 0}
+    total = {**_bucket(), "helper": 0.0, "searches": 0, "fast": 0}
     parts = dict.fromkeys(("reread", "remember", "write", "new", "search"), 0.0)
     series, heat = defaultdict(lambda: defaultdict(_bucket)), defaultdict(_bucket)
     models, projects, chats, used = {}, {}, {}, defaultdict(lambda: [0, 0.0])
@@ -321,9 +372,10 @@ def summary(store, first=None, last=None, today=None):
             if first and before <= day < start:
                 earlier += s["cost"]
                 earlier_days.add(day)
+                earlier_waste += s["long"] + s["back"]
             continue
         _count(total, s)
-        for k in ("input", "read", "written", "searches", "fast"):
+        for k in ("searches", "fast"):
             total[k] += s[k]
         total["helper"] += s["cost"] if s["helper"] else 0
         for k, v in s["parts"].items():
@@ -343,27 +395,28 @@ def summary(store, first=None, last=None, today=None):
         _count(heat[(day.weekday(), s["hour"])], s)
 
         m = models.setdefault(s["model"], {"name": model_name(s["model"]), "family": fam, "priced": s["priced"],
-                                           "input": 0, "read": 0, "written": 0, **_bucket()})
+                                           **_bucket()})
         _count(m, s)
-        for k in ("input", "read", "written"):
-            m[k] += s[k]
         pr = projects.setdefault(s["project"], {"name": s["project"], "chats": set(), **_bucket()})
         _count(pr, s)
         pr["chats"].add(s["chat"])
         c = chats.setdefault(s["chat"], {"id": s["chat"], "project": s["project"], "first": s["ts"], "peak": 0,
-                                         "helper": 0.0, "fam": defaultdict(float), "back": 0.0, "main": None, **_bucket()})
+                                         "helper": 0.0, "fam": defaultdict(float), "long": 0.0, "back": 0.0, "breaks": 0,
+                                         "over": None, "start": None, **_bucket()})
         _count(c, s)
+        for k in ("long", "back"):
+            c[k] += s[k]
         c["last"] = s["ts"]
         c["fam"][fam] += s["cost"]
-        size = s["input"] + s["read"] + s["written"]
+        size = _size(s)
         if s["helper"]:
             c["helper"] += s["cost"]
         else:
             c["peak"] = max(c["peak"], size)
-            # After an hour's break the saved copy of a chat has expired and must be saved again.
-            if c["main"] and s["ts"] - c["main"] > 3600 and size > 20000 and s["written"] > size / 2:
-                c["back"] += s["parts"].get("remember", 0)
-            c["main"] = s["ts"]
+            c["breaks"] += s["back"] > 0
+            c["over"] = s["over"]
+            if s["n"] == 1:
+                c["start"] = size
         names = tools.get(s["id"], ())
         for n in names:
             used[n][0] += 1
@@ -376,8 +429,17 @@ def summary(store, first=None, last=None, today=None):
         compare = earlier
 
     top = sorted(chats.values(), key=lambda c: -c["cost"])
-    came_back = sum(c["back"] for c in top)
-    chat_rows = [{**{k: c[k] for k in ("id", "project", "first", "last", "peak", "helper", "cost", "steps", "output")},
+    now = [s for s in steps if start <= s["day"] <= last]
+    waste = {"long": sum(c["long"] for c in top), "back": sum(c["back"] for c in top),
+             "long_chats": sum(c["long"] > 0 for c in top), "breaks": sum(c["breaks"] for c in top)}
+    small = _small_jobs(now, chats)
+    waste.update(small=sum(small.values()), small_chats=len(small))
+    # Long chats and breaks only: "did it get better?" is asked about habits.
+    waste["habits"] = (waste["long"] + waste["back"]) / total["cost"] if total["cost"] else 0
+    waste["habits_before"] = earlier_waste / earlier if compare and length > 1 else None
+    chat_rows = [{**{k: c[k] for k in ("id", "project", "first", "last", "peak", "helper", "cost", "steps", "output",
+                                       "tokens", "input", "read", "written")},
+                  "save": c["long"] + c["back"] + small.get(c["id"], 0),
                   "title": titles.get(c["id"]) or "Chat without a name",
                   "family": max(c["fam"], key=c["fam"].get)} for c in top]
     return {
@@ -391,28 +453,60 @@ def summary(store, first=None, last=None, today=None):
         "projects": sorted(({**p, "chats": len(p["chats"])} for p in projects.values()), key=lambda p: -p["cost"]),
         "tools": sorted(({"name": n, "uses": v[0], "cost": v[1]} for n, v in used.items()), key=lambda t: -t["uses"]),
         "chats": chat_rows, "unpriced": dict(unpriced),
-        "tips": tips(total, parts, chat_rows, came_back, models),
+        "waste": waste, "tips": tips(now, top, waste, small, total["cost"]),
     }
 
 
-def tips(total, parts, chats, came_back, models):
-    """Facts from this person's own numbers that can lower the total, biggest first."""
-    cost, out = total["cost"], []
-    if cost < 1:
+def _small_jobs(steps, chats):
+    """Short chats that ran on Opus or Fable, and what each would have saved with the newest Sonnet."""
+    ids = {c["id"] for c in chats.values() if c["start"] and all(c[k] <= v for k, v in SMALL.items())}
+    out, sonnet = defaultdict(float), newest("sonnet")
+    for s in steps:
+        if s["chat"] in ids and family(s["model"]) in ("opus", "fable"):
+            out[s["chat"]] += max(0, s["cost"] - s["back"] - cost_with(s, sonnet))
+    return {c: v for c, v in out.items() if v > 0}
+
+
+def tips(steps, chats, waste, small, cost):
+    """What this person could do differently, the biggest saving first. "value" is the saving in dollars."""
+    out = []
+
+    def tip(kind, value, chat=None, **more):
+        if value >= max(0.5, cost * 0.01):
+            out.append({"kind": kind, "value": value, "chat": chat and chat["id"], **more})
+
+    if not chats:
         return out
-    if came_back > cost * 0.02:
-        out.append({"kind": "back", "value": came_back})
-    big = [c for c in chats if c["peak"] > 200_000]
-    if big:
-        out.append({"kind": "long", "value": sum(c["cost"] for c in big), "count": len(big)})
-    fable = sum(m["cost"] for m in models.values() if m["family"] == "fable")
-    if fable > cost * 0.1:
-        out.append({"kind": "fable", "value": fable})
-    if total["helper"] > cost * 0.25:
-        out.append({"kind": "helper", "value": total["helper"]})
-    if parts["write"] < cost * 0.25:
-        out.append({"kind": "memory", "value": parts["reread"] + parts["remember"]})
-    return sorted(out, key=lambda t: -t["value"])
+    worst = max(chats, key=lambda c: c["long"])
+    tip("long", waste["long"], worst, count=waste["long_chats"], step=worst["over"], own=worst["long"])
+    worst = max(chats, key=lambda c: c["back"])
+    tip("back", waste["back"], worst, count=waste["breaks"], times=worst["breaks"], own=worst["back"])
+    if small:
+        best = max(small, key=small.get)
+        tip("small", waste["small"], next(c for c in chats if c["id"] == best), count=len(small))
+
+    sonnet, opus = newest("sonnet"), newest("opus")
+    helper, fable = defaultdict(float), defaultdict(float)
+    for s in steps:
+        if s["chat"] in small:
+            continue  # already counted as a small job
+        fam = family(s["model"])
+        if s["helper"] and fam in ("opus", "fable"):
+            helper[s["project"]] += s["cost"] - cost_with(s, sonnet)
+        elif fam == "fable":
+            fable[s["chat"]] += s["cost"] - cost_with(s, opus)
+    if helper:
+        tip("helper", sum(helper.values()), project=max(helper, key=helper.get))
+    if fable:
+        best = max(fable, key=fable.get)
+        tip("fable", sum(fable.values()), next(c for c in chats if c["id"] == best))
+
+    starts = [c["start"] for c in chats if c["start"]]
+    if len(starts) >= 5 and (usual := median(starts)) > LIGHT_START * 1.3:
+        extra = usual - LIGHT_START
+        tip("start", sum(s["parts"].get("reread", 0) * extra / s["read"] for s in steps
+                         if not s["helper"] and s["read"] >= usual), size=usual, light=LIGHT_START)
+    return sorted(out, key=lambda t: -t["value"])[:4]
 
 
 def chat_detail(store, chat_id, points=240):
@@ -426,7 +520,7 @@ def chat_detail(store, chat_id, points=240):
     for i, s in enumerate(main):
         spent += s["cost"]
         if i in (0, len(main) - 1) or i // hop != (i - 1) // hop:
-            line.append({"n": i + 1, "ts": s["ts"], "size": s["input"] + s["read"] + s["written"], "spent": spent})
+            line.append({"n": i + 1, "ts": s["ts"], "size": _size(s), "spent": spent})
     parts, models, used = defaultdict(float), defaultdict(float), defaultdict(int)
     for s in mine:
         models[s["model"]] += s["cost"]
@@ -438,7 +532,9 @@ def chat_detail(store, chat_id, points=240):
         "id": chat_id, "title": titles.get(chat_id) or "Chat without a name", "project": mine[0]["project"],
         "first": mine[0]["ts"], "last": mine[-1]["ts"], "cost": sum(s["cost"] for s in mine), "steps": len(mine),
         "output": sum(s["output"] for s in mine), "helper": sum(s["cost"] for s in mine if s["helper"]),
-        "parts": parts, "line": line,
+        "parts": parts, "line": line, "limit": LONG, "over": main[-1]["over"],
+        "long": sum(s["long"] for s in mine), "back": sum(s["back"] for s in mine),
+        "tokens": {k: sum(s[k] for s in mine) for k in ("input", "read", "written", "output")},
         "models": [{"name": model_name(m), "family": family(m), "cost": c}
                    for m, c in sorted(models.items(), key=lambda x: -x[1])],
         "tools": [{"name": n, "uses": c} for n, c in sorted(used.items(), key=lambda x: -x[1])[:8]],

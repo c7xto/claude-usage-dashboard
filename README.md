@@ -83,11 +83,23 @@ A hundred coins, sorted by what they paid for. Beside them, the Claudes who did 
   <img src="docs/money-light.webp" alt="100 coins in four colours, and rows of people for Opus, Fable, Sonnet and Haiku" width="100%">
 </picture>
 
-### How to use less
+### What could be saved
 
-Tips made from your own numbers, such as chats that grew too long. Type what you pay each month to see if your plan is worth it.
+Very long chats, long breaks and small jobs on a strong Claude all cost extra. You see how much, and which chats to look at first.
 
-<img src="docs/tips.webp" alt="Four tips on a yellow panel, and a box for the price of your plan" width="100%">
+<img src="docs/save.webp" alt="Three kinds of waste, counted in coins, next to the six chats where most could be saved" width="100%">
+
+### Tips from your own chats
+
+Each tip names the chat, says what it could save, and tells you what to do. Type what you pay each month to see if your plan is worth it.
+
+<img src="docs/tips.webp" alt="Tips on a yellow panel, each with a saving and one thing to do, and a box for the price of your plan" width="100%">
+
+### Every token
+
+How many tokens were read again, saved, written or new, for each day, chat, project or Claude.
+
+<img src="docs/tokens.webp" alt="Pages that show four kinds of tokens, and a table with the tokens of each day" width="100%">
 
 ### The story of one chat
 
@@ -104,7 +116,7 @@ Click any chat. You see how it grew, what it cost, and what Claude did in it.
 
 | | |
 | :-- | :-- |
-| **Every chat** | Find a chat by name, sort the list, or save it as a spreadsheet |
+| **Every chat** | Find a chat by name, sort the list, or save it as a spreadsheet with all the token numbers |
 | **Your week** | The hours when you work with Claude the most |
 | **Your last 12 months** | Every day in one picture, with your longest run |
 | **Which projects** | Click a project to see only its chats |
@@ -162,6 +174,23 @@ Each step in the records says how many tokens were read, saved to memory, read f
 Claude Code often writes the same step several times. The dashboard counts it once.
 
 A model that is not in the price list counts as $0 and is shown as "price unknown".
+
+</details>
+
+<details>
+<summary><b>How the savings are worked out</b></summary>
+
+<br>
+
+| What | What counts |
+| :-- | :-- |
+| Very long chats | Reading again the part of a chat above 200,000 tokens (about 150,000 words) |
+| Long breaks | Saving a chat again after more than an hour without a step |
+| Small jobs | Chats of up to 15 steps that ran on Opus or Fable, compared with the price of the newest Sonnet |
+
+These three never count the same money twice. The tips can overlap, because one change often helps in two ways.
+
+They are estimates of the most you could save. Some of that work was useful, and a new chat also costs a little to start.
 
 </details>
 

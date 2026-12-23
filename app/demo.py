@@ -33,7 +33,7 @@ def fill(store, now=None, days=300, seed=7):
         for _ in range(round(busy * 7)):
             title, project = rnd.choice(CHATS)
             n += 1
-            chat, size = f"demo-{n}", rnd.randint(18000, 32000)
+            chat, size = f"demo-{n}", rnd.randint(34000, 62000)
             model = rnd.choice(MODELS)
             at = day.replace(hour=min(23, max(6, int(rnd.gauss(14, 3.6)))), minute=rnd.randint(0, 59))
             titles.append((chat, title, 3))

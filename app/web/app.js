@@ -109,7 +109,7 @@ function drawTop(d) {
   $('story').replaceChildren(...(t.steps ? ['You had ', b(many(d.chats.length, 'chat')), ' and Claude took ', b(many(t.steps, 'step')), '. It wrote ', b(short(words(t.output)) + ' words'), books >= 1 ? `, as many as ${many(books, 'real book')},` : '', ' and read ', b(short(words(t.input + t.read + t.written))), '.', ...(t.helper ? [' Helpers did ', b(share(t.helper, t.cost)), ' of the work.'] : [])] : ['Nothing in this time. Choose a longer time at the top.']));
 }
 
-const METRICS = {cost: [v => v * rate(), v => money(v / rate())], steps: [v => v, v => many(v, 'step')], output: [words, v => short(v) + ' words']};
+const METRICS = {cost: [v => v * rate(), v => money(v / rate())], steps: [v => v, v => many(v, 'step')], output: [words, v => short(v) + ' words'], tokens: [v => v, v => short(v) + ' tokens']};
 function keyText(k, unit, long) {
   if (unit === 'hour') return long ? `${hour(+k)} to ${hour(+k + 1)}` : hour(+k);
   if (unit === 'month') return day(k, long ? {month: 'long', year: 'numeric'} : {month: 'short'});
@@ -129,7 +129,7 @@ function drawStacks(d) {
     const at = v => { let sum = 0; return (s.f.find(([, y]) => (sum += y) > v) || s.f.at(-1))[0] };
     const name = keyText(s.key, d.unit, true), all = s.sum ? format(s.sum) : 'nothing';
     const pile = h('div', {class: 'pile', tabindex: 0, role: 'img', 'aria-label': `${name}: ${all}`},
-      pieces(s.sum / one, (i, w) => book(at((i + w / 2) * one), {'--w': w, '--i': x * 260 / list.length + i * 38})), few && s.sum ? h('em', {}, metric === 'output' ? short(s.sum) : metric === 'steps' ? whole(s.sum) : pileLabel(s.sum)) : null);
+      pieces(s.sum / one, (i, w) => book(at((i + w / 2) * one), {'--w': w, '--i': x * 260 / list.length + i * 38})), few && s.sum ? h('em', {}, metric === 'output' || metric === 'tokens' ? short(s.sum) : metric === 'steps' ? whole(s.sum) : pileLabel(s.sum)) : null);
     return hover(pile, () => {
       const r = (pile.querySelector('.book:last-of-type') || pile).getBoundingClientRect(), p = pile.getBoundingClientRect();
       return [{left: p.left, width: p.width, top: s.sum ? r.top - 26 : p.bottom - 20, bottom: p.bottom}, h('b', {}, `${name}: ${all}`), ...(s.f.length > 1 ? s.f.map(([f, v]) => h('div', {}, h('span', {}, FAMILIES[f]), h('span', {}, format(v)))) : [])];
@@ -193,16 +193,49 @@ function drawMoney(d) {
   $('saved').textContent = d.saved >= 1 ? `Without its memory, Claude would have to read every old message at the full price. That would have added ${money(d.saved)}.` : '';
 }
 
+// One coin is 1% of the work. The three amounts never count the same money twice.
+function drawWaste(d) {
+  const w = d.waste, all = d.total.cost, sum = w.long + w.back + w.small, coins = v => pieces(v / all * 100, (i, x) => h('i', {class: 'coin', style: {...colour('fable'), '--w': x, '--i': i}}));
+  const kinds = [[w.long, 'Reading very long chats', w.long_chats && many(w.long_chats, 'chat')], [w.back, 'Coming back after a long break', w.breaks && many(w.breaks, 'time')], [w.small, 'Small jobs on a strong Claude', w.small_chats && many(w.small_chats, 'chat')]].sort((a, b) => b[0] - a[0]);
+  $('wasteRows').replaceChildren(...(all ? kinds.map(([v, name, n]) => row([name, h('small', {}, n || 'none')], cents(v), v ? coins(v) : null)) : [nothing()]));
+  const pct = v => v > 0 && v < .01 ? 'under 1%' : Math.round(v * 100) + '%', before = w.habits_before;
+  $('wasteText').textContent = !all ? '' : `Together that is up to ${money(sum)}, or ${share(sum, all)} of the work. Some of it was useful, so see it as room to save.` + (before == null ? '' : ` Long chats and breaks took ${pct(w.habits)}. In the ${d.days} days before, they took ${pct(before)}.`);
+  const top = d.chats.filter(c => c.save * rate() >= .01).sort((a, b) => b.save - a.save).slice(0, 6), one = unitFor((top[0]?.save || 0) * rate(), 16);
+  $('saveUnit').textContent = top.length ? `One coin is ${unitMoney(one)}` : '';
+  $('saveRows').replaceChildren(...(top.length ? top.map(c => row([chatName(c), h('small', {}, `${projectName(c.project)}, ${date(c.last)}`)], cents(c.save), pieces(c.save * rate() / one, (i, x) => h('i', {class: 'coin', style: {...colour('fable'), '--w': x, '--i': i}})), () => openChat(c.id))) : [h('p', {class: 'empty'}, all ? 'No chat stands out. Well done.' : 'Nothing in this time.')]));
+}
+
 function drawTips(d) {
+  const about = t => { const c = d.chats.find(c => c.id === t.chat); return c && h('button', {onclick: () => openChat(c.id)}, chatName(c)) };
   const T = {
-    back: t => [`Coming back after a long break cost ${money(t.value)}`, 'Claude keeps a chat in memory for up to an hour. After that it has to save the whole chat again. For a new job on another day, start a new chat.'],
-    long: t => [`${many(t.count, 'very long chat')} used ${money(t.value)}`, 'These chats grew longer than two full books, and Claude read all of it again at every step. Start a new chat for each new job, or type /compact to shorten a long one.'],
-    fable: t => [`Fable did ${money(t.value)} of the work`, 'Fable is the strongest Claude and costs twice as much as Opus. Keep it for the hardest jobs.'],
-    helper: t => [`Helpers used ${money(t.value)}`, 'Helpers are extra Claudes that work at the same time. They are fast, but each one has to read everything for itself. Ask for them only for big jobs.'],
-    memory: t => [`Remembering your chats cost ${money(t.value)}`, `Only ${share(d.parts.write, d.total.cost)} went on writing. Shorter chats and smaller files mean there is less to carry along.`],
+    long: t => ['Start a new chat sooner', [`${many(t.count, 'chat')} grew past ${whole(words(200000))} words, and Claude read all of it again at every step. The biggest was `, about(t), `, which passed that at step ${whole(t.step)}. A new chat there would have saved up to ${cents(t.own)}.`], 'When one job is done, start a new chat. In a long job, type /compact.'],
+    back: t => ['Finish a chat in one go', [`${many(t.count, 'time')} you came back after more than an hour, and the whole chat had to be saved again. It happened most in `, about(t), `: ${many(t.times, 'time')}, for ${cents(t.own)}.`], 'After a long break, start a new chat and tell Claude in a few lines where you stopped.'],
+    small: t => ['Give small jobs to Sonnet', [`${many(t.count, 'short chat')} ran on Opus or Fable. One of them was `, about(t), '.'], 'Type /model and choose Sonnet before a small job.'],
+    helper: t => ['Let Sonnet do the helping', ['Many of your helpers run on Opus or Fable, most of all in ', h('b', {}, projectName(t.project)), '. This is the difference if Sonnet had done all of it.'], 'Tell Claude: “Use Sonnet for helpers, unless the job is hard.”'],
+    fable: t => ['Keep Fable for the hardest jobs', ['Fable costs twice as much as Opus. You used it most in ', about(t), '.'], 'Type /model and choose Opus for normal work.'],
+    start: t => ['Make your chats start lighter', [`Half of your chats begin with ${short(words(t.size))} words or more before any work is done. Claude reads them again at every step. A light start is about ${short(words(t.light))}.`], 'Type /context in a new chat to see what fills it. Switch off the tools and skills you do not use.'],
   };
-  $('tipList').replaceChildren(...(d.tips.length ? d.tips.map(t => { const [a, b] = T[t.kind](t); return h('li', {}, h('b', {}, a), h('p', {}, b)) }) : [h('li', {}, h('p', {}, 'Nothing stands out in this time. You are already using Claude well.'))]));
+  $('tipList').replaceChildren(...(d.tips.length ? d.tips.map(t => { const [a, why, act] = T[t.kind](t); return h('li', {}, h('b', {}, a), h('p', {class: 'saves'}, `Could save up to ${money(t.value)}`), h('p', {}, ...why), h('p', {class: 'do'}, act)) }) : [h('li', {}, h('p', {}, d.total.cost ? 'Nothing stands out in this time. You are already using Claude well.' : 'Nothing in this time. Choose a longer time at the top.'))]));
+  $('tipNote').textContent = d.tips.length > 1 ? 'Some of these savings overlap, so do not add them up.' : '';
   drawPlan();
+}
+
+const KINDS = [['read', 'Read again', 'The older part of the chat, once more before every step.', 'reread'], ['written', 'Saved to memory', 'New messages and files, stored so that reading them again is cheap.', 'remember'], ['output', 'Written by Claude', 'Answers, code and thinking.', 'write'], ['input', 'Brand new', 'Text that was not saved to memory.', 'new']];
+let by = 'day', tokenRowsShown = 8;
+function drawTokens(d) {
+  const t = d.total, p = d.parts, one = Math.max(1, unitFor(Math.max(...KINDS.map(k => t[k[0]])), 40));
+  $('tokenUnit').textContent = t.tokens ? `One page is ${short(one)} tokens` : '';
+  $('tokenRows').replaceChildren(...(t.tokens ? KINDS.map(([k, name, text, part]) => h('div', {class: 'row token'}, h('span', {}, h('b', {}, name), h('small', {}, text)), h('span', {}, `${short(t[k])} tokens`, h('small', {}, cents(p[part]))), h('div', {class: 'count', style: {color: `var(--${part})`}, 'aria-hidden': 'true'}, pieces(t[k] / one, (i, w) => icon('sheet', {'--w': w, '--i': i}))))) : [nothing()]));
+  $('tokenText').textContent = t.tokens ? `${short(t.tokens)} tokens in all. ${share(t.read, t.tokens)} of them were read again, but that is only ${share(p.reread, t.cost)} of the money, because reading again is cheap. Writing is ${share(t.output, t.tokens)} of the tokens and ${share(p.write, t.cost)} of the money.` : '';
+  const list = {
+    day: () => d.series.map(s => { const o = {tokens: 0, read: 0, written: 0, output: 0, input: 0}; for (const f in FAMILIES) for (const k in o) o[k] += s[f]?.[k] || 0; return {...o, name: keyText(s.key, d.unit, true)} }).filter(x => x.tokens).reverse(),
+    chat: () => d.chats.map(c => ({...c, name: chatName(c), open: () => openChat(c.id)})), project: () => d.projects.map(x => ({...x, name: projectName(x.name)})), model: () => d.models,
+  }[by]();
+  if (by !== 'day') list.sort((a, b) => b.tokens - a.tokens);
+  $('tokenName').textContent = {day: {hour: 'Hour', day: 'Day', month: 'Month'}[d.unit], chat: 'Chat', project: 'Project', model: 'Claude'}[by];
+  document.querySelector('[data-by=day]').textContent = {hour: 'hour', day: 'day', month: 'month'}[d.unit];
+  $('tokenList').replaceChildren(...list.slice(0, tokenRowsShown).map(x => h('tr', {}, h('td', {}, x.open ? h('button', {class: 'link', onclick: x.open}, x.name) : x.name), h('td', {}, h('b', {}, short(x.tokens))), ...['read', 'written', 'output', 'input'].map(k => h('td', {}, short(x[k]))))));
+  $('tokenMore').hidden = list.length <= tokenRowsShown; $('tokenMore').textContent = `Show more (${whole(list.length - tokenRowsShown)} left)`;
 }
 function drawPlan() {
   const paid = +$('planPrice').value; if (!data || !(paid > 0)) return void ($('planOut').textContent = 'Type what you pay to see if it is worth it.');
@@ -259,7 +292,7 @@ function draw(fresh) {
   alias = new Map([...d.chats.map((c, i) => [c.id, i + 1]), ...d.projects.map((p, i) => ['p:' + p.name, i + 1])]);
   if (!d.projects.some(p => p.name === project)) project = null;
   $('coinTitle').textContent = `Out of every ${big(100)}`; $('planSign').textContent = cash(0).replace(/[\d.,\s]/g, '');
-  drawTop(d); drawStacks(d); drawHeat(d); drawYear(d); drawMoney(d); drawTips(d); drawChats(d); drawRest(d);
+  drawTop(d); drawStacks(d); drawHeat(d); drawYear(d); drawMoney(d); drawWaste(d); drawTips(d); drawTokens(d); drawChats(d); drawRest(d);
   if (fresh) replay();
 }
 
@@ -273,7 +306,8 @@ async function openChat(id) {
   const path = L.map((p, i) => (i ? 'L' : 'M') + X(p).toFixed(2) + ' ' + Y(p).toFixed(2)).join('');
   const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 100 100'); svg.setAttribute('preserveAspectRatio', 'none');
   for (const [cls, dd] of [['area', path + `L${X(L.at(-1))} 100L${X(L[0])} 100Z`], ['edge', path]]) { const e = document.createElementNS(NS, 'path'); e.setAttribute('class', cls); e.setAttribute('d', dd); svg.append(e) }
-  const hair = h('i', {class: 'hair'}), line = h('div', {class: 'line-chart', role: 'img', 'aria-label': `The chat grew to ${short(words(max))} words in ${many(n, 'step')}`}, svg, hair);
+  const over = max > c.limit && h('i', {class: 'limit', style: {top: 100 - c.limit / max * 96 + '%'}}, h('span', {}, 'Very long'));
+  const hair = h('i', {class: 'hair'}), line = h('div', {class: 'line-chart', role: 'img', 'aria-label': `The chat grew to ${short(words(max))} words in ${many(n, 'step')}`}, svg, over || null, hair);
   line.onpointermove = line.onpointerdown = e => {
     const b = line.getBoundingClientRect(), at = (e.clientX - b.left) / b.width * 100, p = L.reduce((a, q) => Math.abs(X(q) - at) < Math.abs(X(a) - at) ? q : a);
     hair.style.cssText = `opacity:1;left:${X(p)}%`;
@@ -286,7 +320,9 @@ async function openChat(id) {
     h('header', {}, h('div', {}, h('h2', {id: 'chatTitle'}, chatName(c)), h('p', {}, `${projectName(c.project)}, ${first === last ? first : first + ' to ' + last}`)), close),
     h('p', {class: 'story'}, 'Work worth ', b(cents(c.cost)), ' in ', b(many(c.steps, 'step')), '. Claude wrote ', b(short(words(c.output)) + ' words'), '.', ...(c.helper > 0 ? [' Helpers did ', b(share(c.helper, c.cost)), ' of it.'] : [])),
     h('h3', {}, 'How long the chat got'), h('p', {}, 'Claude reads this much again before each step. A drop means the chat was shortened.'), line, h('div', {class: 'ends'}, h('span', {}, 'First step'), h('span', {}, 'Last step')),
+    ...(c.long >= .01 || c.back >= .01 ? [h('p', {class: 'could'}, ...(c.long >= .01 ? [`It passed ${whole(words(c.limit))} words at step ${whole(c.over)}. A new chat there would have saved up to `, b(cents(c.long)), '. '] : []), ...(c.back >= .01 ? ['Saving it again after long breaks cost ', b(cents(c.back)), '.'] : []))] : []),
     h('h3', {}, 'What the money went on'), h('p', {}, 'One coin is 5% of it.'), ...keys.map((k, x) => row(PARTS[k][0], cents(parts[k] || 0), Array.from({length: n20[x]}, () => h('i', {class: 'coin', style: colour(k)})))),
+    h('h3', {}, 'Tokens'), ...KINDS.map(([k, name]) => row(name, short(c.tokens[k]))),
     h('h3', {}, 'Which Claude'), ...c.models.map(m => row(h('span', {class: 'key'}, book(m.family, {}), m.name), cents(m.cost))),
     ...(c.tools.length ? [h('h3', {}, 'What it did'), ...c.tools.map(t => row(toolName(t.name), many(t.uses, 'time')))] : []));
   if (!box.open) box.showModal();
@@ -386,6 +422,8 @@ $('tabs').onclick = e => {
 };
 $('own').onsubmit = e => { e.preventDefault(); let a = $('first').value, b = $('last').value; if (a > b) [a, b] = [b, a]; range = {r: 'own', first: a, last: b}; pick('own'); load(true).catch(x => trouble(x.message)) };
 $('metric').onclick = e => { const m = e.target.dataset?.m; if (!m) return; metric = m; document.querySelectorAll('#metric button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m)); drawStacks(data); const s = $('stacks').parentElement; s.classList.add('wait'); s.offsetWidth; s.classList.remove('wait') };
+$('tokenBy').onclick = e => { const b = e.target.dataset?.by; if (!b) return; by = b; tokenRowsShown = 8; document.querySelectorAll('#tokenBy button').forEach(x => x.setAttribute('aria-pressed', x.dataset.by === b)); drawTokens(data) };
+$('tokenMore').onclick = () => { tokenRowsShown += 25; drawTokens(data) };
 $('refresh').onclick = scan;
 $('search').oninput = () => { rows = 12; drawChats(data) };
 $('more').onclick = () => { rows += 25; drawChats(data) };
@@ -394,7 +432,7 @@ $('planPrice').oninput = () => { store.set('cud-plan', $('planPrice').value); dr
 $('plan').onsubmit = e => e.preventDefault();
 $('csv').onclick = () => {
   const safe = v => { v = String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"' };
-  const lines = [['Chat', 'Project', 'Claude', 'Steps', 'Words written', 'First used', 'Last used', 'Worth in ' + coin], ...data.chats.map(c => [chatName(c), projectName(c.project), FAMILIES[c.family], c.steps, Math.round(words(c.output)), iso(new Date(c.first * 1000)), iso(new Date(c.last * 1000)), (c.cost * rate()).toFixed(2)])];
+  const lines = [['Chat', 'Project', 'Claude', 'Steps', 'Words written', 'First used', 'Last used', 'Tokens', 'Read again', 'Saved to memory', 'Written', 'Brand new', 'Worth in ' + coin, 'Could be saved in ' + coin], ...data.chats.map(c => [chatName(c), projectName(c.project), FAMILIES[c.family], c.steps, Math.round(words(c.output)), iso(new Date(c.first * 1000)), iso(new Date(c.last * 1000)), c.tokens, c.read, c.written, c.output, c.input, (c.cost * rate()).toFixed(2), (c.save * rate()).toFixed(2)])];
   const a = h('a', {href: URL.createObjectURL(new Blob(['\ufeff' + lines.map(l => l.map(safe).join(',')).join('\r\n')], {type: 'text/csv'})), download: `claude-chats-${data.first}-to-${data.last}.csv`}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 function names() { $('names').setAttribute('aria-pressed', hidden); $('names').textContent = hidden ? 'Show names' : 'Hide names' }
