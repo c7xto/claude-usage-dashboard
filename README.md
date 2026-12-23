@@ -74,6 +74,14 @@ One book is a fixed amount of money, and the page tells you how much. The colour
   <img src="docs/top-light.webp" alt="A stack of books for each of the last 7 days" width="100%">
 </picture>
 
+### What is left this week
+
+A glass that empties while Claude works. It shows about how much is left, how long that lasts at your speed, how many steps it is enough for, and when it fills up again.
+
+<img src="docs/glass.webp" alt="Liquid pours into a glass and settles at 12%, next to what is left in dollars, steps and days" width="100%">
+
+Claude does not write down how much of your plan is left. So you type the percentage it shows you once, and the glass follows your work from there.
+
 ### Where the money goes
 
 A hundred coins, sorted by what they paid for. Beside them, the Claudes who did the work.
@@ -131,7 +139,7 @@ Click any chat. You see how it grew, what it cost, and what Claude did in it.
 
 **No.** It shows what the work would cost at [Anthropic's public prices](https://platform.claude.com/docs/en/about-claude/pricing). If you have a monthly plan, you pay the plan price and nothing more.
 
-It also cannot see how much of your plan is left. For that, look in [Claude's settings](https://claude.ai/settings/usage).
+What is left of your week is an estimate too. The real number is in [Claude's settings](https://claude.ai/settings/usage).
 
 ## Your chats stay with you
 
@@ -178,6 +186,19 @@ A model that is not in the price list counts as $0 and is shown as "price unknow
 </details>
 
 <details>
+<summary><b>How the glass is measured</b></summary>
+
+<br>
+
+If Claude says you used 88% of the week, and your records say that work was worth $88, then 1% is worth $1 and about $12 is left. Every step after that is taken off.
+
+Claude only gives a round number, so the page also shows the lowest and highest it can be. A reading near 100% is more exact than one near 0%.
+
+It cannot see work on other computers or in normal Claude chats, which use the same plan. Anthropic does not say exactly how it counts, so type a new number now and then.
+
+</details>
+
+<details>
 <summary><b>How the savings are worked out</b></summary>
 
 <br>
@@ -203,6 +224,7 @@ They are estimates of the most you could save. Some of that work was useful, and
 | :-- | :-- |
 | `start.py` | Starts everything |
 | `app/engine.py` | Reads the records and does the sums |
+| `app/glass.py` | Works out what is left of the week |
 | `app/prices.json` | The prices |
 | `app/rates.py`, `app/rates.json` | The exchange rates |
 | `app/server.py` | Shows the page to your browser |

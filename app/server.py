@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import engine, rates
+from . import engine, glass, rates
 
 WEB = Path(__file__).parent / "web"
 FILES = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
@@ -25,6 +25,9 @@ class Server(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", port), Handler)
         self.store, self.folders, self.demo = store, folders, demo
         self.rates = rates.Rates(Path.home() / ".claude-usage-dashboard" / "rates.json")
+        self.glass = glass.Glass(None if demo else Path.home() / ".claude-usage-dashboard" / "glass.json")
+        if demo:
+            self.glass.add(88, time.time() + 1.8 * 86400)
 
     def scan(self):
         job, args = (self.pretend, ()) if self.demo else (self.store.scan, (self.folders,))
@@ -85,6 +88,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(engine.PRICES)
         elif url.path == "/api/rates":
             self.send(self.server.rates.now)
+        elif url.path == "/api/glass":
+            self.send(self.server.glass.left(store.load()[0]))
         elif url.path == "/api/summary":
             try:
                 first, last = (date.fromisoformat(query[k]) if query.get(k) else None for k in ("first", "last"))
@@ -104,6 +109,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/api/rates":
             return self.send(self.server.rates.update())
+        if self.path == "/api/glass":
+            try:
+                size = min(int(self.headers.get("Content-Length") or 0), 1000)
+                said = json.loads(self.rfile.read(size))
+                self.server.glass.add(said["used"], said["resets"])
+            except (ValueError, TypeError, KeyError):
+                return self.send({"error": "Type a number from 0 to 100, and a reset time in the next 7 days."}, status=400)
+            return self.send(self.server.glass.left(self.server.store.load()[0]))
         if self.path != "/api/scan":
             return self.send({"error": "Not found."}, status=404)
         self.server.scan()

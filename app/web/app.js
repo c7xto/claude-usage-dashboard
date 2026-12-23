@@ -292,9 +292,46 @@ function draw(fresh) {
   alias = new Map([...d.chats.map((c, i) => [c.id, i + 1]), ...d.projects.map((p, i) => ['p:' + p.name, i + 1])]);
   if (!d.projects.some(p => p.name === project)) project = null;
   $('coinTitle').textContent = `Out of every ${big(100)}`; $('planSign').textContent = cash(0).replace(/[\d.,\s]/g, '');
-  drawTop(d); drawStacks(d); drawHeat(d); drawYear(d); drawMoney(d); drawWaste(d); drawTips(d); drawTokens(d); drawChats(d); drawRest(d);
+  drawTop(d); drawStacks(d); drawHeat(d); drawYear(d); drawMoney(d); drawWaste(d); drawTips(d); drawTokens(d); drawChats(d); drawRest(d); drawGlass();
   if (fresh) replay();
 }
+
+// ---------- the glass ----------
+let cup = null;
+const about = h => h * 60 < 90 ? many(Math.max(5, Math.round(h * 12) * 5), 'minute') : h < 48 ? many(h, 'hour') : many(h / 24, 'day');
+const clock = ts => { const d = new Date(ts * 1000), n = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5); return (n === 0 ? 'today' : n === 1 ? 'tomorrow' : d.toLocaleDateString('en-GB', {weekday: 'long'})) + ' at ' + d.toLocaleTimeString('en-US', {hour: 'numeric', minute: d.getMinutes() ? '2-digit' : undefined}).toLowerCase() };
+const localTime = ts => { const d = new Date(ts * 1000); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16) };
+function drawGlass() {
+  const g = cup; if (!g) return;
+  if (g.resets && document.activeElement !== $('resetNow')) $('resetNow').value = localTime(g.resets);
+  if (!g.known) {
+    $('level').style.setProperty('--v', 0); $('left').textContent = 'Not known yet'; $('leftRows').replaceChildren(); $('readingBox').open = true;
+    return void ($('sure').textContent = g.resets ? 'There is no work in the records for this week yet, so the glass cannot be measured.' : 'Claude does not write down how much of your plan is left. Type what it shows you once, and the glass will follow your work from there.');
+  }
+  const p = g.percent, wait = (g.resets - g.now) / 3600, lasts = g.hour > 0 ? g.left / g.hour : 0, pct = p > 0 && p < 1 ? p.toFixed(1) + '%' : Math.round(p) + '%';
+  // Even a nearly empty glass keeps a little liquid that can be seen.
+  $('level').style.setProperty('--v', g.left > 0 ? Math.max(.045, p / 100) : 0);
+  $('cup').setAttribute('class', p < 10 ? 'dry' : p < 25 ? 'low' : ''); $('cup').setAttribute('aria-label', `A glass that is ${pct} full`);
+  $('left').textContent = g.left > 0 ? `About ${money(g.left)}, or ${pct}` : 'The glass is empty';
+  $('sure').textContent = (g.left > 0 ? `It can be anything from ${money(g.low)} to ${money(g.high)}, because Claude only gives a round number. ` : 'If Claude still works, type the new number below. ') + `A full week is about ${money(g.full)}.`;
+  const kinds = ['opus', 'sonnet', 'fable', 'haiku'].filter(f => g.steps[f] >= 1).slice(0, 3), days = wait / 24;
+  $('leftRows').replaceChildren(...[
+    g.left > 0 && [['At the speed of the last hour', h('small', {}, g.hour > 0 ? `${money(g.hour)} in that hour` : 'No work in that hour')], !g.hour ? 'nothing used' : lasts >= wait ? 'lasts until the reset' : `lasts ${about(lasts)}`],
+    g.left > 0 && kinds.length && [['Enough for about', h('small', {}, 'One of these, at the usual size of your steps')], kinds.map(f => h('div', {}, `${whole(g.steps[f])} ${FAMILIES[f]} steps`))],
+    g.left > 0 && days > 1 && ['To make it last, use up to', `${money(g.left / days)} a day`],
+    ['Full again', `${clock(g.resets)}, in ${about(wait)}`],
+    [g.new_week ? 'Measured last week' : 'Claude’s last number', g.new_week ? 'type a new number soon' : `${+g.used.toFixed(1)}% used, ${clock(g.read_at).replace('today at ', 'at ')}`],
+  ].filter(Boolean).map(([a, b]) => row(a, b)));
+}
+async function loadGlass() { try { cup = await (await fetch('/api/glass')).json(); drawGlass() } catch {} }
+$('tell').onsubmit = async e => {
+  e.preventDefault();
+  const r = await fetch('/api/glass', {method: 'POST', body: JSON.stringify({used: +$('usedNow').value, resets: new Date($('resetNow').value) / 1000})}).catch(() => null), got = await r?.json();
+  if (!r?.ok) return trouble(got?.error || 'The number could not be saved. Try again in a moment.');
+  trouble(); cup = got; $('usedNow').value = ''; $('readingBox').open = false; drawGlass();
+  const s = document.querySelector('.glass-pic'); s.classList.add('wait'); s.getBoundingClientRect(); s.classList.remove('wait');
+};
+setInterval(() => { if (!document.hidden) loadGlass() }, 60000);
 
 // ---------- one chat ----------
 async function openChat(id) {
@@ -383,7 +420,7 @@ async function load(fresh) {
   else if (range.r !== '0') { const f = new Date(today); f.setDate(f.getDate() - range.r + 1); q.set('first', iso(f)) }
   const r = await fetch('/api/summary?' + q); if (!r.ok) throw new Error((await r.json()).error);
   const d = await r.json(); if (my !== ticket) return;
-  const first = !data; data = d; if (!scene.on) draw(fresh || first);
+  const first = !data; data = d; loadGlass(); if (!scene.on) draw(fresh || first);
 }
 
 let version = -1, drawn = 0, busy = false;

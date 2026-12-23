@@ -77,6 +77,20 @@ h1 b{font-weight:700}
 
 .story{font-size:1.625rem;line-height:1.38;padding:38px 0 44px;max-width:48ch;text-wrap:pretty}
 .story b{font-weight:600}
+.glass{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:24px 64px;align-items:center;padding-top:34px}
+.glass h2{margin-bottom:8px}.glass-pic{display:grid;justify-items:center}
+#cup{width:min(300px,100%);height:auto;overflow:visible;--c:var(--opus)}#cup.low{--c:var(--haiku)}#cup.dry{--c:var(--fable)}
+.cup,.marks{fill:none;stroke:var(--ink);stroke-width:7}.marks{stroke-width:4}
+.level{transform:translateY(calc((1 - var(--v,0))*284px));transition:transform 1.9s cubic-bezier(.3,.1,.2,1) .15s}.wait .level{transform:translateY(300px);transition:none}
+.wave{fill:var(--c);transition:fill .4s;animation:wave 3.4s linear infinite}.wave.back{opacity:.45;animation-duration:5.2s;animation-direction:reverse}
+@keyframes wave{to{transform:translateX(120px)}}
+.slosh{transform-origin:120px 288px;animation:slosh 3.8s ease-in-out infinite alternate}@keyframes slosh{from{transform:rotate(-1.6deg)}to{transform:rotate(1.6deg)}}
+.stream{fill:var(--c);transform:translateY(-300px);animation:pour 1.9s cubic-bezier(.4,0,.6,1)}.wait .stream{animation:none}
+@keyframes pour{0%{transform:translateY(-300px)}22%,70%{transform:none}100%{transform:translateY(300px)}}
+.bubble{fill:var(--paper);opacity:0;animation:rise 4s ease-in infinite}.bubble:nth-of-type(2){animation-delay:1.3s;animation-duration:5s}.bubble:nth-of-type(3){animation-delay:2.6s}
+@keyframes rise{0%{transform:none;opacity:0}15%{opacity:.75}85%{opacity:.75}100%{transform:translateY(-240px);opacity:0}}
+.left{font-size:2.75rem;line-height:1.1;font-weight:700;letter-spacing:-.015em}.sure{margin:6px 0 16px;color:var(--soft)}
+.tell{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center;margin-top:10px}.tell #usedNow{width:92px}.tell button{border:2px solid var(--ink);padding:7px 16px;min-height:42px}.tell button:hover{background:var(--ink);color:var(--paper)}
 .note{color:var(--soft);margin-top:20px;max-width:62ch}
 .scroll{overflow-x:auto}
 
@@ -194,6 +208,7 @@ dialog h3{font-size:1.3125rem;font-weight:600;margin:28px 0 2px}dialog h3+p{colo
 @keyframes iris{from{clip-path:circle(0 at var(--x) var(--y))}to{clip-path:circle(150vmax at var(--x) var(--y))}}
 
 @media(max-width:1199px){html{scroll-padding-top:140px}.bar{gap:6px 20px}.tabs{order:3;flex-basis:100%;overflow-x:auto}}
+@media(max-width:760px){.glass{grid-template-columns:1fr}#cup{width:190px}.left{font-size:2.125rem}}
 @media(max-width:960px){main{display:block}.bar{position:static}html{scroll-padding-top:16px}.words dl{grid-template-columns:repeat(2,minmax(0,1fr))}.coins{max-width:640px}}
 @media(max-width:620px){body{font-size:1.0625rem}main{padding-inline:16px}.bar{padding:10px 16px}.brand{font-size:1.1875rem}.brand img{width:28px;height:28px}.acts{display:contents}.theme{order:1}.word,.acts select{order:4;font-size:1rem}.acts select{margin-left:auto}.own{order:5}.tabs button{flex:1;padding-inline:6px;font-size:1rem}.theme span{padding-inline:9px}.theme svg{display:none}
 .bar{position:static}.first,.tips-plate{margin-inline:-16px;padding:28px 16px 22px}h1{font-size:2rem}.stacks{height:300px}.story{font-size:1.3125rem}.pile em{font-size:.9375rem}

@@ -219,8 +219,8 @@ class Page(unittest.TestCase):
         cls.srv.shutdown()
         cls.srv.server_close()
 
-    def get(self, path, method="GET", **headers):
-        req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", method=method, headers=headers)
+    def get(self, path, method="GET", data=None, **headers):
+        req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", data, method=method, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=10) as r:
                 return r.status, r.read()
@@ -229,8 +229,15 @@ class Page(unittest.TestCase):
                 return e.code, e.read()
 
     def test_pages_answer(self):
-        for path in ("/", "/style.css", "/app.js", "/icon.svg", "/api/summary", "/api/status", "/api/prices"):
+        for path in ("/", "/style.css", "/app.js", "/icon.svg", "/api/summary", "/api/status", "/api/prices", "/api/glass"):
             self.assertEqual(self.get(path)[0], 200, path)
+
+    def test_the_glass_takes_a_reading(self):
+        said = json.dumps({"used": 40, "resets": datetime.now().timestamp() + 86400}).encode()
+        code, body = self.get("/api/glass", "POST", said)
+        self.assertEqual((code, json.loads(body)["used"]), (200, 40))
+        for bad in (b"", b"[]", b'{"used": 40}', b'{"used": "x", "resets": 1}'):
+            self.assertEqual(self.get("/api/glass", "POST", bad)[0], 400)
 
     def test_bad_requests(self):
         self.assertEqual(self.get("/api/summary?first=soon")[0], 400)

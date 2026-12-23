@@ -52,6 +52,34 @@
 
   <p class="story" id="story"></p>
 
+  <section class="plate full glass" id="glass">
+    <div class="show glass-pic">
+      <svg id="cup" viewBox="0 0 240 300" role="img" aria-label="A glass">
+        <defs><clipPath id="inside"><path d="M22 8H218L196 288H44Z"/></clipPath></defs>
+        <g clip-path="url(#inside)">
+          <rect class="stream" x="114" y="0" width="12" height="300"/>
+          <g class="slosh"><g class="level" id="level">
+            <path class="wave back" d="M-240 8q30-16 60 0t60 0 60 0 60 0 60 0 60 0 60 0 60 0 60 0 60 0V340H-240Z"/>
+            <path class="wave" d="M-240 14q30 14 60 0t60 0 60 0 60 0 60 0 60 0 60 0 60 0 60 0 60 0V340H-240Z"/>
+            <circle class="bubble" cx="84" cy="270" r="5"/><circle class="bubble" cx="132" cy="280" r="7"/><circle class="bubble" cx="166" cy="265" r="4"/>
+          </g></g>
+        </g>
+        <path class="marks" d="M194 78h16M188 148h16M182 218h16"/>
+        <path class="cup" d="M20 5 42 292H198L220 5"/>
+      </svg>
+    </div>
+    <div>
+      <h2>What is left this week</h2>
+      <p class="left" id="left"></p>
+      <p class="sure" id="sure"></p>
+      <div id="leftRows"></div>
+      <details id="readingBox"><summary>Tell the glass what Claude says</summary>
+        <form class="tell" id="tell"><label>Claude says I have used <input id="usedNow" type="number" min="0" max="100" step="any" inputmode="decimal" required> %</label><label>of the week, and it resets <input id="resetNow" type="datetime-local" required></label><button>Fill the glass</button></form>
+        <p class="note">You find both numbers in <a href="https://claude.ai/settings/usage" target="_blank" rel="noopener">Claude’s settings</a>, or behind the small usage ring in the Claude app. Do it again now and then, because the glass cannot see work you do on other computers or in normal Claude chats. The higher the number, the more exact the glass.</p>
+      </details>
+    </div>
+  </section>
+
   <section class="plate a" id="money-goes">
     <h2 id="coinTitle">Out of every $100</h2>
     <div class="show coins-wrap"><div class="coins" id="coins"></div><div class="coin-key" id="coinKey"></div></div>
@@ -146,7 +174,7 @@
     </dl>
   </section>
 </main>
-<footer><p>Your chats stay on your computer. If you choose a currency other than dollars, the page asks the internet for the day’s exchange rates, and sends nothing about you. It reads the records Claude Code keeps and never changes them. It cannot see how much of your plan is left; check that in <a href="https://claude.ai/settings/usage" target="_blank" rel="noopener">Claude’s settings</a>. Made by the community, not by Anthropic. The pictures follow Isotype, a 1920s way of drawing numbers so that everyone can read them.</p></footer>
+<footer><p>Your chats stay on your computer. If you choose a currency other than dollars, the page asks the internet for the day’s exchange rates, and sends nothing about you. It reads the records Claude Code keeps and never changes them. What is left of your week is an estimate; the real number is in <a href="https://claude.ai/settings/usage" target="_blank" rel="noopener">Claude’s settings</a>. Made by the community, not by Anthropic. The pictures follow Isotype, a 1920s way of drawing numbers so that everyone can read them.</p></footer>
 
 <section class="reading" id="reading" hidden aria-labelledby="readTitle">
   <canvas id="papers" aria-hidden="true"></canvas>
