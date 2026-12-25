@@ -53,5 +53,16 @@ def fill(store, now=None, days=300, seed=7):
                               int(rnd.random() < 0.01), 0, 0))
                 if rnd.random() < 0.8:
                     tools.append((key, key, rnd.choices(*zip(*TOOLS))[0]))
+    # Three chats that are working right now.
+    for i, (title, project) in enumerate(CHATS[2:5]):
+        chat, size, count = f"demo-now-{i}", 30_000, 90 - 25 * i
+        titles.append((chat, title, 3))
+        for j in range(count):
+            fresh = rnd.randint(800, 5200)
+            size += fresh
+            at = now.timestamp() - (count - j) * 30 - i * 45
+            steps.append((f"{chat}-{j}", chat, at, MODELS[i * 9], project, int(j % 6 == 5), 5,
+                          int(rnd.lognormvariate(6.1, 0.9)), size - fresh, 0, fresh, 0, 0, 0))
+            tools.append((f"{chat}-{j}", f"{chat}-{j}", rnd.choices(*zip(*TOOLS))[0]))
     store.add(steps, tools, titles)
     store.progress["at"] = now.timestamp()

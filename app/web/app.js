@@ -48,8 +48,9 @@ const colour = f => ({'--c': `var(--${f})`});
 // ---------- state ----------
 let range = {r: '7'}, data = null, metric = 'cost', project = null, sort = {k: 'cost', up: false}, rows = 12, ticket = 0;
 let hidden = store.get('cud-hide') === '1', priceList = null, alias = new Map();
-const chatName = c => hidden ? 'Chat ' + (alias.get(c.id) || '') : c.title;
-const projectName = p => hidden ? 'Project ' + (alias.get('p:' + p) || '') : p;
+const number = (key, first) => { if (!alias.has(key)) alias.set(key, [...alias.keys()].filter(k => k.startsWith('p:') === first).length + 1); return alias.get(key) };
+const chatName = c => hidden ? 'Chat ' + number(c.id, false) : c.title;
+const projectName = p => hidden ? 'Project ' + number('p:' + p, true) : p;
 
 // ---------- small helpers ----------
 const tip = $('tip');
@@ -106,8 +107,22 @@ function drawTop(d) {
   }
   $('compare').textContent = text;
   const books = words(t.output) / 80000;
-  $('story').replaceChildren(...(t.steps ? ['You had ', b(many(d.chats.length, 'chat')), ' and Claude took ', b(many(t.steps, 'step')), '. It wrote ', b(short(words(t.output)) + ' words'), books >= 1 ? `, as many as ${many(books, 'real book')},` : '', ' and read ', b(short(words(t.input + t.read + t.written))), '.', ...(t.helper ? [' Helpers did ', b(share(t.helper, t.cost)), ' of the work.'] : [])] : ['Nothing in this time. Choose a longer time at the top.']));
+  $('story').replaceChildren(...(t.steps ? ['Claude wrote ', b(short(words(t.output)) + ' words'), books >= 1 ? `, as many as ${many(books, 'real book')},` : '', ' and read ', b(short(words(t.input + t.read + t.written))), '.', ...(t.helper ? [' Helpers did ', b(share(t.helper, t.cost)), ' of the work.'] : [])] : ['Nothing in this time. Choose a longer time at the top.']));
 }
+
+// Five numbers, each next to the same number for the time before.
+function drawFacts(d) {
+  const t = d.total, p = d.before, w = d.busy, base = d.days === 1 ? 'a normal day' : 'before';
+  const than = (now, was) => { if (!p || !was || !now) return null; const r = now / was; return h('small', {}, r > 1.1 ? (r >= 2 ? `${r.toFixed(1)} times ${d.days === 1 ? base : 'the time ' + base}` : `${Math.round((r - 1) * 100)}% more than ${base}`) : r < .9 ? `${Math.round((1 - r) * 100)}% less than ${base}` : `about the same as ${base}`) };
+  $('facts').replaceChildren(...(t.steps ? [
+    [whole(d.chats.length), d.chats.length === 1 ? 'chat' : 'chats', than(d.chats.length, p?.chats)],
+    [whole(t.steps), t.steps === 1 ? 'step' : 'steps', than(t.steps, p?.steps)],
+    [cents(t.cost / t.steps), 'for one step', than(t.cost / t.steps, p && p.steps && p.cost / p.steps)],
+    [spell(w.hours), 'of work by Claude', h('small', {}, `on ${many(d.active_days, 'day')}`)],
+    [whole(w.most), w.most === 1 ? 'chat at a time' : 'chats at once, at most', w.most > 1 ? h('small', {}, `${date(w.most_at)}, ${hour(new Date(w.most_at * 1000).getHours())}`) : null],
+  ] : []).map(([n, name, more]) => h('div', {}, h('b', {}, n), h('span', {}, name), more)));
+}
+const spell = x => x < 1 ? many(x * 60, 'minute') : many(x, 'hour');
 
 const METRICS = {cost: [v => v * rate(), v => money(v / rate())], steps: [v => v, v => many(v, 'step')], output: [words, v => short(v) + ' words'], tokens: [v => v, v => short(v) + ' tokens']};
 function keyText(k, unit, long) {
@@ -118,8 +133,10 @@ function keyText(k, unit, long) {
 // Units are round in the chosen currency, so they are already converted.
 const unitMoney = v => v >= 1 ? big(v) : cash(v, {minimumFractionDigits: 2, maximumFractionDigits: 6});
 const plainMoney = v => v < 1 ? '<1' : v >= 1e4 ? new Intl.NumberFormat('en-US', {notation: 'compact', maximumFractionDigits: 1}).format(v) : whole(v);
+let opened = null;
 function drawStacks(d) {
   const [conv, format] = METRICS[metric], fams = Object.keys(FAMILIES), box = $('stacks');
+  if (!box.clientHeight) return;  // another page is open; it is drawn when this one opens
   const list = d.series.map(s => ({key: s.key, f: fams.map(f => [f, conv(s[f]?.[metric] || 0)]).filter(x => x[1])})).map(s => ({...s, sum: s.f.reduce((a, x) => a + x[1], 0)}));
   const max = Math.max(...list.map(s => s.sum), 0), few = list.length <= 10, room = box.clientHeight - 34, one = unitFor(max, few ? 18 : 24), high = Math.max(1, Math.ceil(max / one)), gap = room / high > 14 ? 3 : 1;
   box.style.setProperty('--h', Math.min(34, Math.floor(room / high) - gap) + 'px'); box.style.setProperty('--gap', gap + 'px');
@@ -128,12 +145,21 @@ function drawStacks(d) {
   box.replaceChildren(...list.map((s, x) => {
     const at = v => { let sum = 0; return (s.f.find(([, y]) => (sum += y) > v) || s.f.at(-1))[0] };
     const name = keyText(s.key, d.unit, true), all = s.sum ? format(s.sum) : 'nothing';
-    const pile = h('div', {class: 'pile', tabindex: 0, role: 'img', 'aria-label': `${name}: ${all}`},
+    const pile = h('div', {class: 'pile', ...(d.unit === 'hour' ? {role: 'img'} : {role: 'button'}), tabindex: 0, 'aria-label': `${name}: ${all}`},
       pieces(s.sum / one, (i, w) => book(at((i + w / 2) * one), {'--w': w, '--i': x * 260 / list.length + i * 38})), few && s.sum ? h('em', {}, metric === 'output' || metric === 'tokens' ? short(s.sum) : metric === 'steps' ? whole(s.sum) : pileLabel(s.sum)) : null);
-    return hover(pile, () => {
+    hover(pile, () => {
       const r = (pile.querySelector('.book:last-of-type') || pile).getBoundingClientRect(), p = pile.getBoundingClientRect();
-      return [{left: p.left, width: p.width, top: s.sum ? r.top - 26 : p.bottom - 20, bottom: p.bottom}, h('b', {}, `${name}: ${all}`), ...(s.f.length > 1 ? s.f.map(([f, v]) => h('div', {}, h('span', {}, FAMILIES[f]), h('span', {}, format(v)))) : [])];
+      return [{left: p.left, width: p.width, top: s.sum ? r.top - 26 : p.bottom - 20, bottom: p.bottom}, h('b', {}, `${name}: ${all}`), ...(s.f.length > 1 ? s.f.map(([f, v]) => h('div', {}, h('span', {}, FAMILIES[f]), h('span', {}, format(v)))) : []), ...(d.unit !== 'hour' && s.sum ? [`Click to open this ${d.unit}`] : [])];
     });
+    // A pile opens its own day or month. A finger sees the numbers first and opens with a second tap.
+    if (d.unit !== 'hour' && s.sum) {
+      let touch = false;
+      const open = () => { hideTip(); const a = d.unit === 'day' ? s.key : s.key + '-01', b = d.unit === 'day' ? a : iso(new Date(+a.slice(0, 4), +a.slice(5, 7), 0, 12)); choose(a, b > d.today ? d.today : b); $('tabs').lastElementChild.focus({preventScroll: true}) };
+      pile.onpointerdown = e => { touch = e.pointerType === 'touch' };
+      pile.onclick = () => { if (touch && opened !== pile) { opened = pile; pile.onfocus() } else open() };
+      pile.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open() } };
+    }
+    return pile;
   }));
   const every = few ? 1 : d.unit === 'hour' ? 6 : Math.max(1, Math.ceil(list.length / (innerWidth < 600 ? 4 : 8)));
   $('days').replaceChildren(...list.map((s, i) => h('span', {}, i % every ? '' : keyText(s.key, d.unit))));
@@ -155,7 +181,16 @@ function drawHeat(d) {
   });
   $('heat').replaceChildren(...out);
   const best = d.heat.reduce((a, c) => c.steps > (a?.steps || 0) ? c : a, null);
-  $('heatText').textContent = best ? `A bigger square means more steps. Your busiest hour is ${WEEK[best.d]}, ${hour(best.h)} to ${hour(best.h + 1)}.` : 'Nothing in this time.';
+  $('hoursLead').textContent = best ? `You and Claude are busiest on ${WEEK[best.d]}, ${hour(best.h)} to ${hour(best.h + 1)}` : 'Your week, hour by hour';
+  $('heatText').textContent = best ? 'A bigger square means more steps.' : 'Nothing in this time. Choose a longer time at the top.';
+}
+
+// How many chats worked together, in hours of the clock.
+function drawOnce(d) {
+  const w = d.busy, most = Math.max(...w.levels) * 60, one = ([1, 2, 5, 10, 15, 30].find(m => most / m <= 16) || unitFor(most / 60, 16) * 60) / 60, names = ['One chat alone', '2 or 3 chats', '4 to 7 chats', '8 chats or more'];
+  $('onceUnit').textContent = w.hours ? `One clock is ${one < 1 ? many(one * 60, 'minute') : many(one, 'hour')}` : '';
+  $('onceRows').replaceChildren(...(w.hours ? names.map((n, i) => w.levels[i] ? row(n, spell(w.levels[i]), pieces(w.levels[i] / one, (k, x) => icon('clock-i', {'--w': x, '--i': k}))) : null).filter(Boolean) : [nothing()]));
+  $('onceText').textContent = w.most > 1 ? `Claude worked for ${spell(w.hours)}. One chat after another, it would have taken ${spell(w.sum)}. Many chats at once save time, but they also empty the week faster.` : '';
 }
 
 function drawYear(d) {
@@ -170,7 +205,7 @@ function drawYear(d) {
     run = v ? run + 1 : 0; best = Math.max(best, run); used += v > 0; if (v > busy[1]) busy = [k, v];
     if (w === 6) col++;
   }
-  $('cal').replaceChildren(...out); $('calScroll').scrollLeft = 9999;
+  $('cal').replaceChildren(...out);
   $('yearText').textContent = used ? `A bigger square means more work. Claude worked for you on ${many(used, 'day')}. Your longest run without a day off was ${many(best, 'day')}. The biggest day was ${day(busy[0], {day: 'numeric', month: 'long'})}, with ${money(busy[1])}.` : 'A bigger square means more work. Yours will show here.';
 }
 
@@ -184,13 +219,38 @@ function shareOut(values, coins) {
   exact.map((v, i) => [v - out[i], i]).sort((a, b) => b[0] - a[0]).slice(0, coins - out.reduce((a, b) => a + b, 0)).forEach(([, i]) => out[i]++);
   return out;
 }
+// A hundred coins and what each colour stands for. items: [name, text, dollars, colour]
+function hundred(coins, key, items, label) {
+  const n = shareOut(items.map(x => x[2]), 100); let i = 0;
+  $(coins).replaceChildren(...items.flatMap(([name, , v, c], x) => Array.from({length: n[x]}, () => { const e = h('i', {class: 'coin', style: {...colour(c), '--i': i++}}); return hover(e, () => [e, h('b', {}, name), `${cents(v)} in all`]) })));
+  $(key).replaceChildren(...items.map(([name, text, , c], x) => h('div', {}, h('i', {class: 'coin', style: colour(c)}), h('span', {}, name), h('b', {}, label(n[x])), h('small', {}, text))));
+  return n;
+}
 function drawMoney(d) {
   const all = d.total.cost, p = partsOf(d.parts), keys = Object.keys(PARTS).sort((a, b) => p[b] - p[a]);
+  $('moneyLead').textContent = 'Where the money goes';
   if (!all) { $('coins').replaceChildren(); $('coinKey').replaceChildren(nothing()); return void ($('saved').textContent = '') }
-  const n = shareOut(keys.map(k => p[k]), 100); let i = 0;
-  $('coins').replaceChildren(...keys.flatMap((k, x) => Array.from({length: n[x]}, () => { const e = h('i', {class: 'coin', style: {...colour(k), '--i': i++}}); return hover(e, () => [e, h('b', {}, PARTS[k][0]), `${cents(p[k])} in all`]) })));
-  $('coinKey').replaceChildren(...keys.map((k, x) => h('div', {}, h('i', {class: 'coin', style: colour(k)}), h('span', {}, PARTS[k][0]), h('b', {}, n[x] ? big(n[x]) : 'under ' + big(1)), h('small', {}, PARTS[k][1]))));
+  const n = hundred('coins', 'coinKey', keys.map(k => [...PARTS[k], p[k], k]), n => n ? big(n) : 'under ' + big(1));
+  $('moneyLead').textContent = `Out of every ${big(100)}, ${big(n[0])} went on ${{remember: 'saving chats to memory', write: 'writing', reread: 'reading chats again', new: 'reading new text'}[keys[0]]}`;
   $('saved').textContent = d.saved >= 1 ? `Without its memory, Claude would have to read every old message at the full price. That would have added ${money(d.saved)}.` : '';
+}
+
+// The same tokens at the prices of one Claude.
+function drawSame(d) {
+  const all = d.total.cost, list = [['other', 'What you used', all], ...['fable', 'opus', 'sonnet', 'haiku'].map(f => [f, 'All with ' + newestName(f), d.same[f]])], one = unitFor(Math.max(...list.map(x => x[2])) * rate(), 16);
+  $('sameUnit').textContent = all ? `One book is ${unitMoney(one)}` : '';
+  $('sameRows').replaceChildren(...(all ? list.map(([f, name, v]) => row(name, cents(v), pieces(v * rate() / one, (i, w) => book(f, {'--w': w, '--i': i})))) : [nothing()]));
+}
+const newestName = f => Object.entries(priceList?.models || {}).find(([id, p]) => p.latest && id.includes(f))?.[1].name || FAMILIES[f];
+
+// A few chats usually take most of the money.
+function drawFew(d) {
+  const c = d.chats, all = d.total.cost, sum = (a, b) => c.slice(a, b).reduce((x, y) => x + y.cost, 0);
+  if (!all) { $('fewLead').textContent = 'Your chats'; $('fewCoins').replaceChildren(); return void $('fewKey').replaceChildren(nothing()) }
+  const top = c.length > 25 ? 5 : 1, next = c.length > 25 ? 25 : c.length > 5 ? 5 : c.length;
+  const items = [[top > 1 ? `The ${top} biggest chats` : 'The biggest chat', top > 1 ? `${cents(sum(0, top) / top)} for each, on average` : cents(sum(0, 1)), sum(0, top), 'fable'], [`The next ${next - top}`, next > top ? `${cents(sum(top, next) / (next - top))} for each` : null, sum(top, next), 'opus'], [`The other ${whole(c.length - next)}`, c.length > next ? `${cents(sum(next) / (c.length - next))} for each` : null, sum(next), 'reread']].filter(x => x[2] > 0);
+  hundred('fewCoins', 'fewKey', items, n => n ? n + '%' : 'under 1%');
+  $('fewLead').textContent = c.length === 1 ? 'You had one chat' : `${top > 1 ? `${top} of your ${whole(c.length)} chats` : `One of your ${whole(c.length)} chats`} took ${share(sum(0, top), all)} of the money`;
 }
 
 // One coin is 1% of the work. The three amounts never count the same money twice.
@@ -199,6 +259,7 @@ function drawWaste(d) {
   const kinds = [[w.long, 'Reading very long chats', w.long_chats && many(w.long_chats, 'chat')], [w.back, 'Coming back after a long break', w.breaks && many(w.breaks, 'time')], [w.small, 'Small jobs on a strong Claude', w.small_chats && many(w.small_chats, 'chat')]].sort((a, b) => b[0] - a[0]);
   $('wasteRows').replaceChildren(...(all ? kinds.map(([v, name, n]) => row([name, h('small', {}, n || 'none')], cents(v), v ? coins(v) : null)) : [nothing()]));
   const pct = v => v > 0 && v < .01 ? 'under 1%' : Math.round(v * 100) + '%', before = w.habits_before;
+  $('saveLead').textContent = all && sum / all >= .01 ? `Up to ${money(sum)} could have been saved` : 'Tips from your own chats';
   $('wasteText').textContent = !all ? '' : `Together that is up to ${money(sum)}, or ${share(sum, all)} of the work. Some of it was useful, so see it as room to save.` + (before == null ? '' : ` Long chats and breaks took ${pct(w.habits)}. In the ${d.days} days before, they took ${pct(before)}.`);
   const top = d.chats.filter(c => c.save * rate() >= .01).sort((a, b) => b.save - a.save).slice(0, 6), one = unitFor((top[0]?.save || 0) * rate(), 16);
   $('saveUnit').textContent = top.length ? `One coin is ${unitMoney(one)}` : '';
@@ -224,9 +285,10 @@ const KINDS = [['read', 'Read again', 'The older part of the chat, once more bef
 let by = 'day', tokenRowsShown = 8;
 function drawTokens(d) {
   const t = d.total, p = d.parts, one = Math.max(1, unitFor(Math.max(...KINDS.map(k => t[k[0]])), 40));
+  $('tokenLead').textContent = t.tokens ? `Claude went through ${short(t.tokens)} tokens` : 'Every token';
   $('tokenUnit').textContent = t.tokens ? `One page is ${short(one)} tokens` : '';
   $('tokenRows').replaceChildren(...(t.tokens ? KINDS.map(([k, name, text, part]) => h('div', {class: 'row token'}, h('span', {}, h('b', {}, name), h('small', {}, text)), h('span', {}, `${short(t[k])} tokens`, h('small', {}, cents(p[part]))), h('div', {class: 'count', style: {color: `var(--${part})`}, 'aria-hidden': 'true'}, pieces(t[k] / one, (i, w) => icon('sheet', {'--w': w, '--i': i}))))) : [nothing()]));
-  $('tokenText').textContent = t.tokens ? `${short(t.tokens)} tokens in all. ${share(t.read, t.tokens)} of them were read again, but that is only ${share(p.reread, t.cost)} of the money, because reading again is cheap. Writing is ${share(t.output, t.tokens)} of the tokens and ${share(p.write, t.cost)} of the money.` : '';
+  $('tokenText').textContent = t.tokens ? `${share(t.read, t.tokens)} of them were read again, but that is only ${share(p.reread, t.cost)} of the money, because reading again is cheap. Writing is ${share(t.output, t.tokens)} of the tokens and ${share(p.write, t.cost)} of the money.` : '';
   const list = {
     day: () => d.series.map(s => { const o = {tokens: 0, read: 0, written: 0, output: 0, input: 0}; for (const f in FAMILIES) for (const k in o) o[k] += s[f]?.[k] || 0; return {...o, name: keyText(s.key, d.unit, true)} }).filter(x => x.tokens).reverse(),
     chat: () => d.chats.map(c => ({...c, name: chatName(c), open: () => openChat(c.id)})), project: () => d.projects.map(x => ({...x, name: projectName(x.name)})), model: () => d.models,
@@ -268,7 +330,7 @@ function drawRest(d) {
 
   const p = d.projects, one = unitFor((p[0]?.cost || 0) * rate(), 16);
   $('projectUnit').textContent = p.length ? `One folder is ${unitMoney(one)}` : '';
-  $('projectRows').replaceChildren(...(p.length ? p.slice(0, 5).map(x => row(projectName(x.name), cents(x.cost), pieces(x.cost * rate() / one, (n, w) => icon('folder', {'--w': w, '--i': n})), () => { project = x.name; rows = 12; drawChats(d); $('chats').scrollIntoView() })) : [nothing()]));
+  $('projectRows').replaceChildren(...(p.length ? p.slice(0, 5).map(x => row(projectName(x.name), cents(x.cost), pieces(x.cost * rate() / one, (n, w) => icon('folder', {'--w': w, '--i': n})), () => { project = x.name; rows = 12; drawChats(d); history.pushState(null, '', '#/chats'); show('chats'); $('chats').scrollIntoView() })) : [nothing()]));
   $('allProjects').hidden = p.length <= 5;
   $('projectList').replaceChildren(...p.map(x => h('tr', {}, h('td', {}, projectName(x.name), h('small', {}, `${many(x.chats, 'chat')}, ${many(x.steps, 'step')}`)), h('td', {}, cents(x.cost)))));
 
@@ -291,51 +353,119 @@ function draw(fresh) {
   const d = data;
   alias = new Map([...d.chats.map((c, i) => [c.id, i + 1]), ...d.projects.map((p, i) => ['p:' + p.name, i + 1])]);
   if (!d.projects.some(p => p.name === project)) project = null;
-  $('coinTitle').textContent = `Out of every ${big(100)}`; $('planSign').textContent = cash(0).replace(/[\d.,\s]/g, '');
-  drawTop(d); drawStacks(d); drawHeat(d); drawYear(d); drawMoney(d); drawWaste(d); drawTips(d); drawTokens(d); drawChats(d); drawRest(d); drawGlass();
+  $('coinTitle').textContent = `One coin is ${big(1)} out of every ${big(100)}.`; $('planSign').textContent = cash(0).replace(/[\d.,\s]/g, '');
+  drawTop(d); drawFacts(d); drawStacks(d); drawHeat(d); drawOnce(d); drawSame(d); drawFew(d); drawYear(d); drawMoney(d); drawWaste(d); drawTips(d); drawTokens(d); drawChats(d); drawRest(d); drawWeek();
   if (fresh) replay();
 }
 
-// ---------- the glass ----------
-let cup = null;
+// ---------- this week ----------
+let weekData = null, cup = null, usedBy = 'week';
 const about = h => h * 60 < 90 ? many(Math.max(5, Math.round(h * 12) * 5), 'minute') : h < 48 ? many(h, 'hour') : many(h / 24, 'day');
-const clock = ts => { const d = new Date(ts * 1000), n = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5); return (n === 0 ? 'today' : n === 1 ? 'tomorrow' : d.toLocaleDateString('en-GB', {weekday: 'long'})) + ' at ' + d.toLocaleTimeString('en-US', {hour: 'numeric', minute: d.getMinutes() ? '2-digit' : undefined}).toLowerCase() };
+const clock = ts => { const d = new Date(ts * 1000), n = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5); return (n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1 ? 'yesterday' : d.toLocaleDateString('en-GB', {weekday: 'long'})) + ' at ' + d.toLocaleTimeString('en-US', {hour: 'numeric', minute: d.getMinutes() ? '2-digit' : undefined}).toLowerCase() };
 const localTime = ts => { const d = new Date(ts * 1000); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16) };
+const ago = s => s < 90 ? 'just now' : s < 5400 ? many(s / 60, 'minute') + ' ago' : many(s / 3600, 'hour') + ' ago';
+const percent = p => p > 0 && p < .05 ? 'under 0.1%' : p > 0 && p < 1 ? p.toFixed(1) + '%' : Math.round(p) + '%';
+const level = p => p < 10 ? ' dry' : p < 25 ? ' low' : '';
+const smallGlass = (now, was, i) => h('span', {class: 'sg' + level(now), 'aria-hidden': 'true'}, h('span', {}, was > now ? h('i', {class: 'was', style: {'--v': was, '--i': i}}) : null, h('i', {style: {'--v': now > 0 ? Math.max(3, now) : 0, '--i': i}})));
+
+// These rows are drawn again every minute. Whoever is on one with the keyboard stays there.
+const rowOf = id => [...document.querySelectorAll('[data-id]')].find(e => e.offsetWidth && e.dataset.id === id);
+const chatRow = (id, r) => { r.dataset.id = id; return r };
+function keepFocus() { const e = document.activeElement, id = e?.dataset?.id, box = e?.parentElement; return () => { if (id) [...box.children].find(r => r.dataset.id === id)?.focus({preventScroll: true}) } }
+function drawWeek() {
+  const w = weekData; if (!w) return;
+  const back = keepFocus(), g = w.glass, full = g.known ? g.full : 0, of = v => full ? percent(v / full * 100) : cents(v);
+  drawGlass();
+  $('mini').hidden = !g.known;
+  if (g.known) { $('mini').firstElementChild.replaceWith(smallGlass(g.percent, 0, 0)); $('miniText').textContent = `${percent(g.percent)} left` }
+  document.title = g.known ? `${percent(g.percent)} left, Claude usage` : 'Claude Usage Dashboard';
+
+  const on = view === 'week';
+  $('dayByDay').classList.toggle('off', !on || !g.known); $('pace').classList.toggle('off', !g.known);
+  $('shelf').replaceChildren(...w.days.map((x, i) => {
+    const name = day(x.day, {weekday: 'short'}), lost = x.cost / g.full * 100;
+    return h('div', {class: x.future ? 'later' : null}, smallGlass(x.to, x.future ? 0 : x.from, i), h('p', {class: x.today ? 'now' : null}, h('b', {}, x.today ? 'Today' : name), h('small', {}, x.future ? 'to come' : lost > 0 ? `used ${percent(lost)}` : 'nothing used')));
+  }));
+
+  $('liveUnit').textContent = w.live.length ? 'One page is 20,000 tokens that Claude reads again at every step.' : '';
+  $('liveRows').replaceChildren(...(w.live.length ? w.live.map(c => {
+    const doing = [c.model, c.tool && toolName(c.tool).toLowerCase(), ago(w.now - c.last)].filter(Boolean).join(', '), long = c.size > 200000;
+    return chatRow(c.id, row([chatName(c), h('small', {}, doing), h('small', {}, `${many(c.steps, 'step')} in the last hour${c.helpers ? `, ${share(c.helpers, c.steps)} by helpers` : ''}. ${cents(c.cost)} in all.`), long ? h('small', {class: 'long-now'}, 'Very long. A new chat would be cheaper.') : null], [cents(c.hour), h('small', {}, 'last hour')], pieces(c.size / 20000, (i, x) => icon('sheet', {'--w': x, '--i': i, color: long && i >= 10 ? 'var(--fable)' : 'var(--reread)'})), () => openChat(c.id)));
+  }) : [h('p', {class: 'empty'}, 'No chat has worked in the last 10 minutes.')]));
+
+  const u = w.used[usedBy], one = full ? full / 100 : unitFor((u.chats[0]?.cost || 0) * rate(), 16) / rate(), rest = u.cost - u.chats.reduce((a, c) => a + c.cost, 0);
+  document.querySelector('[data-w=week]').textContent = w.resets ? 'this week' : 'last 7 days';
+  $('usedUnit').textContent = u.count ? full ? 'One coin is 1% of a whole week.' : `One coin is ${unitMoney(one * rate())}` : '';
+  $('usedRows').replaceChildren(...(u.count ? u.chats.map(c => chatRow(c.id, row([chatName(c), h('small', {}, `${projectName(c.project)}, ${many(c.steps, 'step')}${c.helper > c.cost * .05 ? `, helpers did ${share(c.helper, c.cost)}` : ''}`)], full ? [of(c.cost), h('small', {}, cents(c.cost))] : cents(c.cost), pieces(c.cost / one, (i, x) => h('i', {class: 'coin', style: {...colour('fable'), '--w': x, '--i': i}})), () => openChat(c.id)))) : [h('p', {class: 'empty'}, 'No work in this time.')]));
+  const three = u.chats.slice(0, 3).reduce((a, c) => a + c.cost, 0);
+  $('usedText').textContent = u.count ? `${many(u.count, 'chat')} used ${full ? of(u.cost) + ' of a week' : money(u.cost)}.` + (u.count > 3 ? ` The first three took ${share(three, u.cost)} of that.` : '') + (rest > 0 ? ` ${many(u.count - u.chats.length, 'smaller chat')} not shown here took ${share(rest, u.cost)}.` : '') : '';
+
+  if (g.known) {
+    const wait = (g.resets - w.now) / 3600;
+    $('paceRows').replaceChildren(...[['hour', 'the last hour'], ['day', 'the last 24 hours'], ['week', 'this whole week']].map(([k, name]) => {
+      const v = w.pace[k], hours = v > 0 ? g.left / v : Infinity;
+      return row([`At the speed of ${name}`, h('small', {}, `${cents(v)} an hour`)], g.left <= 0 ? 'empty now' : !v ? 'nothing used' : hours >= wait ? 'lasts until the reset' : `empty ${clock(w.now + hours * 3600)}`);
+    }), ...(g.left > 0 && wait > 24 ? [row('To make it last, use up to', `${money(g.left / wait * 24)} a day`)] : []));
+    warn(g);
+  }
+  back();
+  // The newest week without any work ends the list, so a new user does not see eight empty lines.
+  const weeks = w.weeks.slice(0, w.weeks.findLastIndex(x => x.cost > 0) + 1), top = unitFor(Math.max(0, ...weeks.map(x => x.cost)) * rate(), 20);
+  $('weeks').classList.toggle('off', !on || !weeks.length); $('weekUnit').textContent = `One book is ${unitMoney(top)}`;
+  $('weekRows').replaceChildren(...weeks.map(x => row(`${date(x.start)} to ${date(x.end)}`, cents(x.cost), pieces(x.cost * rate() / top, (i, p) => book('other', {'--w': p, '--i': i})))));
+}
+
+// ---------- a warning before the week is empty ----------
+const LEVELS = [25, 10, 5], warning = () => store.get('cud-warn') === '1' && window.Notification?.permission === 'granted';
+function drawWarn() { const on = warning(); $('warn').setAttribute('aria-pressed', on); $('warn').textContent = on ? 'Warnings are on' : 'Warn me at 25%, 10% and 5%' }
+function warn(g) {
+  const hit = LEVELS.filter(x => g.percent <= x).at(-1), key = Math.round(g.resets / 3600) + ':' + hit;
+  if (!warning() || !hit || store.get('cud-warned') === key) return;
+  store.set('cud-warned', key); new Notification(`${percent(g.percent)} of your Claude week is left`, {body: `It fills up again ${clock(g.resets)}.`, icon: '/icon.svg'});
+}
+$('warn').onclick = async () => {
+  if (warning()) store.set('cud-warn', '0');
+  else if (!window.Notification || await Notification.requestPermission() !== 'granted') return void ($('warnText').textContent = 'Your browser does not allow messages from this page. You can change that in the settings of the browser.');
+  else { store.set('cud-warn', '1'); if (cup?.known) warn(cup) }
+  drawWarn();
+};
+$('usedBy').onclick = e => { const w = e.target.dataset?.w; if (!w) return; usedBy = w; document.querySelectorAll('#usedBy button').forEach(b => b.setAttribute('aria-pressed', b.dataset.w === w)); drawWeek() };
+
+// ---------- the glass ----------
 function drawGlass() {
   const g = cup; if (!g) return;
   if (g.resets && document.activeElement !== $('resetNow')) $('resetNow').value = localTime(g.resets);
   if (!g.known) {
-    $('level').style.setProperty('--v', 0); $('left').textContent = 'Not known yet'; $('leftRows').replaceChildren(); $('readingBox').open = true;
+    $('level').style.setProperty('--v', 0); $('left').textContent = 'How much of your week is left?'; $('leftRows').replaceChildren(); $('readingBox').open = true;
     return void ($('sure').textContent = g.resets ? 'There is no work in the records for this week yet, so the glass cannot be measured.' : 'Claude does not write down how much of your plan is left. Type what it shows you once, and the glass will follow your work from there.');
   }
-  const p = g.percent, wait = (g.resets - g.now) / 3600, lasts = g.hour > 0 ? g.left / g.hour : 0, pct = p > 0 && p < 1 ? p.toFixed(1) + '%' : Math.round(p) + '%';
+  const p = g.percent, wait = (g.resets - g.now) / 3600, pct = percent(p);
   // Even a nearly empty glass keeps a little liquid that can be seen.
   $('level').style.setProperty('--v', g.left > 0 ? Math.max(.045, p / 100) : 0);
   $('cup').setAttribute('class', p < 10 ? 'dry' : p < 25 ? 'low' : ''); $('cup').setAttribute('aria-label', `A glass that is ${pct} full`);
-  $('left').textContent = g.left > 0 ? `About ${money(g.left)}, or ${pct}` : 'The glass is empty';
-  $('sure').textContent = (g.left > 0 ? `It can be anything from ${money(g.low)} to ${money(g.high)}, because Claude only gives a round number. ` : 'If Claude still works, type the new number below. ') + `A full week is about ${money(g.full)}.`;
-  const kinds = ['opus', 'sonnet', 'fable', 'haiku'].filter(f => g.steps[f] >= 1).slice(0, 3), days = wait / 24;
+  $('left').textContent = g.left > 0 ? `About ${pct} of your week is left` : 'The glass is empty';
+  $('sure').textContent = (g.left > 0 ? `That is work worth about ${money(g.left)}. It can be anything from ${money(g.low)} to ${money(g.high)}, because Claude only gives a round number. ` : 'If Claude still works, type the new number below. ') + `A full week is about ${money(g.full)}.`;
+  const kinds = ['opus', 'sonnet', 'fable', 'haiku'].filter(f => g.steps[f] >= 1).slice(0, 3);
   $('leftRows').replaceChildren(...[
-    g.left > 0 && [['At the speed of the last hour', h('small', {}, g.hour > 0 ? `${money(g.hour)} in that hour` : 'No work in that hour')], !g.hour ? 'nothing used' : lasts >= wait ? 'lasts until the reset' : `lasts ${about(lasts)}`],
     g.left > 0 && kinds.length && [['Enough for about', h('small', {}, 'One of these, at the usual size of your steps')], kinds.map(f => h('div', {}, `${whole(g.steps[f])} ${FAMILIES[f]} steps`))],
-    g.left > 0 && days > 1 && ['To make it last, use up to', `${money(g.left / days)} a day`],
     ['Full again', `${clock(g.resets)}, in ${about(wait)}`],
     [g.new_week ? 'Measured last week' : 'Claude’s last number', g.new_week ? 'type a new number soon' : `${+g.used.toFixed(1)}% used, ${clock(g.read_at).replace('today at ', 'at ')}`],
   ].filter(Boolean).map(([a, b]) => row(a, b)));
 }
-async function loadGlass() { try { cup = await (await fetch('/api/glass')).json(); drawGlass() } catch {} }
+async function loadGlass() { try { weekData = await (await fetch('/api/week')).json(); cup = weekData.glass; drawWeek() } catch {} }
 $('tell').onsubmit = async e => {
   e.preventDefault();
   const r = await fetch('/api/glass', {method: 'POST', body: JSON.stringify({used: +$('usedNow').value, resets: new Date($('resetNow').value) / 1000})}).catch(() => null), got = await r?.json();
   if (!r?.ok) return trouble(got?.error || 'The number could not be saved. Try again in a moment.');
-  trouble(); cup = got; $('usedNow').value = ''; $('readingBox').open = false; drawGlass();
+  trouble(); $('usedNow').value = ''; $('readingBox').open = false; await loadGlass();
   const s = document.querySelector('.glass-pic'); s.classList.add('wait'); s.getBoundingClientRect(); s.classList.remove('wait');
 };
-setInterval(() => { if (!document.hidden) loadGlass() }, 60000);
+setInterval(() => { if (!document.hidden || warning()) loadGlass() }, 60000);
 
 // ---------- one chat ----------
+let openId = null;
 async function openChat(id) {
-  hideTip();
+  hideTip(); openId = id;
   const r = await fetch('/api/chat?id=' + encodeURIComponent(id)).catch(() => null);
   if (!r?.ok) return trouble('This chat could not be opened. Try again in a moment.');
   const c = await r.json(), box = $('chat'), L = c.line, max = Math.max(...L.map(p => p.size), 1), n = L.at(-1).n;
@@ -355,10 +485,11 @@ async function openChat(id) {
   const first = date(c.first), last = date(c.last), close = h('button', {class: 'x', 'aria-label': 'Close', onclick: () => box.close()}, use('close'));
   box.replaceChildren(
     h('header', {}, h('div', {}, h('h2', {id: 'chatTitle'}, chatName(c)), h('p', {}, `${projectName(c.project)}, ${first === last ? first : first + ' to ' + last}`)), close),
-    h('p', {class: 'story'}, 'Work worth ', b(cents(c.cost)), ' in ', b(many(c.steps, 'step')), '. Claude wrote ', b(short(words(c.output)) + ' words'), '.', ...(c.helper > 0 ? [' Helpers did ', b(share(c.helper, c.cost)), ' of it.'] : [])),
+    h('p', {class: 'story'}, 'Work worth ', b(cents(c.cost)), ' in ', b(many(c.steps, 'step')), '. Claude wrote ', b(short(words(c.output)) + ' words'), '.', ...(c.helper > 0 ? [' Helpers did ', b(share(c.helper, c.cost)), ' of it.'] : []), ' It worked for ', b(spell(c.hours)), '.'),
     h('h3', {}, 'How long the chat got'), h('p', {}, 'Claude reads this much again before each step. A drop means the chat was shortened.'), line, h('div', {class: 'ends'}, h('span', {}, 'First step'), h('span', {}, 'Last step')),
     ...(c.long >= .01 || c.back >= .01 ? [h('p', {class: 'could'}, ...(c.long >= .01 ? [`It passed ${whole(words(c.limit))} words at step ${whole(c.over)}. A new chat there would have saved up to `, b(cents(c.long)), '. '] : []), ...(c.back >= .01 ? ['Saving it again after long breaks cost ', b(cents(c.back)), '.'] : []))] : []),
     h('h3', {}, 'What the money went on'), h('p', {}, 'One coin is 5% of it.'), ...keys.map((k, x) => row(PARTS[k][0], cents(parts[k] || 0), Array.from({length: n20[x]}, () => h('i', {class: 'coin', style: colour(k)})))),
+    ...(c.dear.length > 1 ? [h('h3', {}, 'The most expensive steps'), h('p', {}, `These ${c.dear.length} took ${share(c.dear.reduce((a, s) => a + s.cost, 0), c.cost)} of the money.`), ...c.dear.map(s => row([s.n ? `Step ${whole(s.n)}` : 'A step by a helper', h('small', {}, [`${date(s.ts)}, ${new Date(s.ts * 1000).toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'}).toLowerCase()}`, s.back ? 'saved the whole chat again after a break' : s.tools.length ? toolName(s.tools[0]).toLowerCase() : `wrote ${short(words(s.output))} words`].join(', '))], cents(s.cost)))] : []),
     h('h3', {}, 'Tokens'), ...KINDS.map(([k, name]) => row(name, short(c.tokens[k]))),
     h('h3', {}, 'Which Claude'), ...c.models.map(m => row(h('span', {class: 'key'}, book(m.family, {}), m.name), cents(m.cost))),
     ...(c.tools.length ? [h('h3', {}, 'What it did'), ...c.tools.map(t => row(toolName(t.name), many(t.uses, 'time')))] : []));
@@ -366,7 +497,7 @@ async function openChat(id) {
   box.scrollTop = 0;
 }
 $('chat').onclick = e => { if (e.target === $('chat')) $('chat').close() };
-$('chat').onclose = hideTip;
+$('chat').onclose = () => { const e = document.activeElement; hideTip(); if (e === document.body || $('chat').contains(e)) rowOf(openId)?.focus({preventScroll: true}) };
 
 // ---------- the reading scene ----------
 const scene = {on: false, skipped: false, t0: 0, from: 0, books: 0, papers: [], raf: 0};
@@ -428,7 +559,7 @@ async function poll() {
   let next = 4000;
   try {
     const s = await (await fetch('/api/status')).json(), share = s.total ? s.done / s.total : 0;
-    trouble(s.error ? `Reading your chats stopped: ${s.error}. Press “Read new chats” to try again.` : !s.folders && !s.demo && !s.steps ? 'No Claude Code chats found on this computer. Use Claude Code once, or start with --demo to look around.' : '');
+    trouble(s.error ? `Reading your chats stopped: ${s.error}. The page tries again by itself in two minutes.` : !s.folders && !s.demo && !s.steps ? 'No Claude Code chats found on this computer. Use Claude Code once, or start with --demo to look around.' : '');
     $('demo').hidden = !s.demo; $('refresh').disabled = s.scanning;
     $('refresh').textContent = s.scanning ? `Reading, ${Math.floor(share * 100)}%` : 'Read new chats';
     $('refresh').title = (s.at ? `Last read at ${new Date(s.at * 1000).toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'})}` : '');
@@ -444,7 +575,22 @@ async function poll() {
   setTimeout(poll, next);
 }
 const scan = () => { scene.skipped = !!data && !document.querySelector('#demo:not([hidden])'); $('refresh').disabled = true; fetch('/api/scan', {method: 'POST'}).catch(() => {}) };
-setInterval(() => { if (!document.hidden && $('demo').hidden && !$('refresh').disabled) scan() }, 120000);
+setInterval(() => { if ((!document.hidden || warning()) && $('demo').hidden && !$('refresh').disabled) scan() }, 120000);
+
+// ---------- pages ----------
+const VIEWS = [...document.querySelectorAll('#views a')].map(a => a.hash.slice(2));
+let view = null;
+function show(v) {
+  const changed = view !== null && view !== v; view = v; store.set('cud-view', v); hideTip();
+  if (!wanted()) history.replaceState(null, '', '#/' + v);  // so that Back can return to the first page
+  document.querySelectorAll('[data-view]').forEach(s => s.classList.toggle('off', s.dataset.view !== v));
+  document.querySelectorAll('#views a').forEach(a => a.hash === '#/' + v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  $('whenRow').hidden = v === 'week';  // a week goes from reset to reset, so there is no time to choose
+  drawWeek(); if (v === 'work' && data) drawStacks(data); if (v === 'habits') $('calScroll').scrollLeft = 9999;
+  if (changed) { scrollTo({top: 0, behavior: 'instant'}); replay() }
+}
+const wanted = () => VIEWS.find(v => location.hash === '#/' + v);
+addEventListener('hashchange', () => { const v = wanted(); if (v) show(v) });
 
 // ---------- controls ----------
 function pick(r) {
@@ -457,7 +603,8 @@ $('tabs').onclick = e => {
   if (r === 'own') { $('first').value ||= data?.first || iso(new Date()); $('last').value ||= data?.last || iso(new Date()); $('first').max = $('last').max = iso(new Date()); return void $('first').focus() }
   pick(r); load(true).catch(x => trouble(x.message));
 };
-$('own').onsubmit = e => { e.preventDefault(); let a = $('first').value, b = $('last').value; if (a > b) [a, b] = [b, a]; range = {r: 'own', first: a, last: b}; pick('own'); load(true).catch(x => trouble(x.message)) };
+function choose(a, b) { if (a > b) [a, b] = [b, a]; range = {r: 'own', first: a, last: b}; $('first').value = a; $('last').value = b; $('own').hidden = false; pick('own'); load(true).catch(x => trouble(x.message)) }
+$('own').onsubmit = e => { e.preventDefault(); choose($('first').value, $('last').value) };
 $('metric').onclick = e => { const m = e.target.dataset?.m; if (!m) return; metric = m; document.querySelectorAll('#metric button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m)); drawStacks(data); const s = $('stacks').parentElement; s.classList.add('wait'); s.offsetWidth; s.classList.remove('wait') };
 $('tokenBy').onclick = e => { const b = e.target.dataset?.by; if (!b) return; by = b; tokenRowsShown = 8; document.querySelectorAll('#tokenBy button').forEach(x => x.setAttribute('aria-pressed', x.dataset.by === b)); drawTokens(data) };
 $('tokenMore').onclick = () => { tokenRowsShown += 25; drawTokens(data) };
@@ -483,8 +630,10 @@ $('theme').onclick = () => {
 const sys = matchMedia('(prefers-color-scheme:dark)'); theme(store.get('cud-theme') || (sys.matches ? 'dark' : 'light')); sys.onchange = () => { if (!store.get('cud-theme')) theme(sys.matches ? 'dark' : 'light') };
 addEventListener('resize', () => { if (data) drawStacks(data) });
 
-names(); pick('7');
-fetch('/api/prices').then(r => r.json()).then(p => { priceList = p; drawPrices() });
+names(); pick('7'); drawWarn();
+// The first visit starts with the work. Once the glass is filled, the week matters most.
+show(wanted() || VIEWS.find(v => v === store.get('cud-view')) || 'work');
+fetch('/api/prices').then(r => r.json()).then(p => { priceList = p; drawPrices(); if (data) drawSame(data) });
 
 // The list says "AED, UAE Dirham", but the closed box has room for the code only.
 const names3 = new Intl.DisplayNames('en', {type: 'currency'});

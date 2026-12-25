@@ -9,6 +9,7 @@ from .engine import family
 
 WEEK = 7 * 86400
 ROUNDING = 0.5  # "88%" can be anything from 87.5 to 88.5
+ENOUGH = 5      # percent: a reading below this is too rough to measure the glass with
 
 
 class Glass:
@@ -49,8 +50,11 @@ class Glass:
                 total += s["cost"] if s["ts"] < end else 0
             return total
 
-        # A high reading is the most exact one, because rounding matters less there.
-        best = max(self.readings, key=lambda r: (r["used"], r["at"]))
+        # A high reading is the most exact one, because rounding matters less there. But one percent is not worth
+        # the same every week, so a reading of this week wins as soon as it is good enough.
+        same = [r for r in self.readings if abs(r["resets"] - last["resets"]) < 86400 and r["used"] >= ENOUGH
+                and cost(r["resets"] - WEEK, r["at"])]  # nothing to measure with when the work was done elsewhere
+        best = max(same or self.readings, key=lambda r: (r["used"], r["at"]))
         spent = cost(best["resets"] - WEEK, best["at"])
         if best["used"] < 1 or not spent:
             return {"known": False, "resets": last["resets"]}
@@ -74,8 +78,8 @@ class Glass:
             if s["cost"]:
                 week[family(s["model"])][0] += s["cost"]
                 week[family(s["model"])][1] += 1
-        left = max(0, left)
-        return {"known": True, "left": left, "low": max(0, low), "high": max(0, high), "full": full,
+        over, left = max(0, -left), max(0, left)
+        return {"known": True, "left": left, "over": over, "low": max(0, low), "high": max(0, high), "full": full,
                 "percent": left / full * 100, "resets": resets, "now": now, "read_at": last["at"],
                 "used": last["used"], "new_week": new_week, "hour": cost(now - 3600, now),
                 "steps": {f: left / (c / n) for f, (c, n) in week.items()}}

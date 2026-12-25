@@ -92,6 +92,20 @@ def cost_with(s, other):
     return min(s["cost"], sum(v * ratio.get(k, q["input"] / p["input"]) for k, v in s["parts"].items()))
 
 
+def same_work(short, long, searches):
+    """What the same tokens would cost with the newest Claude of each family. Haiku asks more for long prompts,
+    so those tokens are counted apart."""
+    out = {}
+    for fam in FAMILIES:
+        p = PRICES["models"][newest(fam)]
+        extra = p.get("long_prompt", {}).get("multiplier", 1)
+        out[fam] = searches * PRICES["web_search"] + sum(
+            (t["output"] * p["output"] + t["read"] * p["read"]
+             + (t["input"] + (t["written"] - t["w1"]) * 1.25 + t["w1"] * 2) * p["input"]) * k / 1e6
+            for t, k in ((short, 1), (long, extra)))
+    return out
+
+
 # ---------- reading the records ----------
 
 def record_folders():
@@ -276,7 +290,7 @@ class Store:
                 steps.append({
                     "id": r[0], "chat": r[1], "ts": r[2], "day": when.date(), "hour": when.hour,
                     "model": r[3], "project": r[4], "helper": r[5], "input": r[6], "output": r[7],
-                    "read": r[8], "written": r[9] + r[10], "w1": r[10], "searches": r[11], "fast": r[12],
+                    "read": r[8], "written": r[9] + r[10], "w1": r[10], "searches": r[11], "fast": r[12], "us": r[13],
                     "parts": parts or {}, "cost": sum(parts.values()) if parts else 0.0, "priced": bool(parts)})
             _mark_waste(steps)
             tools = defaultdict(list)
@@ -332,6 +346,33 @@ def _count(b, s):
     b["tokens"] += _size(s) + s["output"]
 
 
+def busy(steps, gap=300):
+    """How long Claude worked, and how many chats worked at the same time. Two steps of a chat that are less
+    than `gap` seconds apart belong to one stretch of work."""
+    now, spans = {}, []
+    for s in steps:
+        span = now.get(s["chat"])
+        if span and s["ts"] - span[1] <= gap:
+            span[1] = s["ts"]
+        else:
+            now[s["chat"]] = span = [s["ts"], s["ts"]]
+            spans.append(span)
+    # One step alone takes some time too: count a minute.
+    events = sorted([(a, 1) for a, _ in spans] + [(b + 60, -1) for _, b in spans])
+    out = {"hours": 0.0, "sum": 0.0, "most": 0, "most_at": None, "levels": [0.0] * 4}  # 1, 2-3, 4-7, 8 or more chats
+    level, last = 0, None
+    for ts, change in events:
+        if level:
+            hours = (ts - last) / 3600
+            out["hours"] += hours
+            out["sum"] += hours * level
+            out["levels"][min(3, level.bit_length() - 1)] += hours
+        level, last = level + change, ts
+        if level > out["most"]:
+            out["most"], out["most_at"] = level, ts
+    return out
+
+
 def _keys(first, last, unit):
     if unit == "hour":
         return [f"{h:02d}" for h in range(24)]
@@ -356,7 +397,7 @@ def summary(store, first=None, last=None, today=None):
     # One day is compared with a normal day (the 14 days before); longer times with the time before.
     back = 14 if length == 1 else length
     before = start - timedelta(days=back)
-    earlier, earlier_days, earlier_waste = 0.0, set(), 0.0
+    earlier, earlier_days, earlier_waste, earlier_chats = _bucket(), set(), 0.0, set()
 
     total = {**_bucket(), "helper": 0.0, "searches": 0, "fast": 0}
     parts = dict.fromkeys(("reread", "remember", "write", "new", "search"), 0.0)
@@ -364,17 +405,27 @@ def summary(store, first=None, last=None, today=None):
     models, projects, chats, used = {}, {}, {}, defaultdict(lambda: [0, 0.0])
     calendar, unpriced = defaultdict(float), defaultdict(int)
     saved = 0.0
+    long_from = PRICES["models"][newest("haiku")].get("long_prompt", {}).get("over", LONG)
+    sizes = [dict.fromkeys(("input", "output", "read", "written", "w1"), 0) for _ in range(2)]
+    looked = 0
 
     for s in steps:
         day = s["day"]
         calendar[day] += s["cost"]
         if day < start or day > last:
             if first and before <= day < start:
-                earlier += s["cost"]
+                _count(earlier, s)
                 earlier_days.add(day)
+                earlier_chats.add((s["chat"], day if length == 1 else None))
                 earlier_waste += s["long"] + s["back"]
             continue
         _count(total, s)
+        if s["priced"]:
+            tokens = sizes[_size(s) > long_from]
+            times = (PRICES["fast_multiplier"] if s["fast"] else 1) * (PRICES["us_only_multiplier"] if s["us"] else 1)
+            for k in tokens:
+                tokens[k] += s[k] * times
+            looked += s["searches"]
         for k in ("searches", "fast"):
             total[k] += s[k]
         total["helper"] += s["cost"] if s["helper"] else 0
@@ -422,11 +473,11 @@ def summary(store, first=None, last=None, today=None):
             used[n][0] += 1
             used[n][1] += s["cost"] / len(names)
 
-    compare = None
-    if first and length == 1 and earlier_days:
-        compare = earlier / len(earlier_days)
-    elif first and len(earlier_days) >= length * 0.7:  # a time with gaps is not a fair comparison
-        compare = earlier
+    prior = None  # the same numbers for the time before
+    if first and earlier_days and (length == 1 or len(earlier_days) >= length * 0.7):  # gaps make it unfair
+        share = len(earlier_days) if length == 1 else 1
+        prior = {k: v / share for k, v in {**earlier, "chats": len(earlier_chats)}.items()}
+    compare = prior and prior["cost"]
 
     top = sorted(chats.values(), key=lambda c: -c["cost"])
     now = [s for s in steps if start <= s["day"] <= last]
@@ -436,7 +487,7 @@ def summary(store, first=None, last=None, today=None):
     waste.update(small=sum(small.values()), small_chats=len(small))
     # Long chats and breaks only: "did it get better?" is asked about habits.
     waste["habits"] = (waste["long"] + waste["back"]) / total["cost"] if total["cost"] else 0
-    waste["habits_before"] = earlier_waste / earlier if compare and length > 1 else None
+    waste["habits_before"] = earlier_waste / compare if compare and length > 1 else None
     chat_rows = [{**{k: c[k] for k in ("id", "project", "first", "last", "peak", "helper", "cost", "steps", "output",
                                        "tokens", "input", "read", "written")},
                   "save": c["long"] + c["back"] + small.get(c["id"], 0),
@@ -445,6 +496,7 @@ def summary(store, first=None, last=None, today=None):
     return {
         "first": start.isoformat(), "last": last.isoformat(), "today": today.isoformat(), "days": length,
         "unit": unit, "empty": not steps, "total": total, "parts": parts, "saved": saved, "compare": compare,
+        "before": prior, "busy": busy(now), "same": same_work(*sizes, looked),
         "active_days": len({s["day"] for s in steps if start <= s["day"] <= last}),
         "series": [{"key": k, **{f: b for f, b in series.get(k, {}).items()}} for k in _keys(start, last, unit)],
         "heat": [{"d": d, "h": h, **b} for (d, h), b in sorted(heat.items())],
@@ -538,4 +590,8 @@ def chat_detail(store, chat_id, points=240):
         "models": [{"name": model_name(m), "family": family(m), "cost": c}
                    for m, c in sorted(models.items(), key=lambda x: -x[1])],
         "tools": [{"name": n, "uses": c} for n, c in sorted(used.items(), key=lambda x: -x[1])[:8]],
+        "hours": busy(mine)["hours"],
+        "dear": [{"n": s.get("n"), "ts": s["ts"], "cost": s["cost"], "size": _size(s), "output": s["output"],
+                  "back": s["back"] > 0, "tools": tools.get(s["id"], [])}
+                 for s in sorted(mine, key=lambda s: -s["cost"])[:5] if s["cost"]],
     }

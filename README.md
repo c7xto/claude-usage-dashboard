@@ -65,72 +65,79 @@ The first start reads all your old chats. That can take a few seconds or a few m
 
 ## What you see
 
-### How much work Claude did
+Seven pages. Each one starts with its answer in one sentence, and a picture you can count.
 
-One book is a fixed amount of money, and the page tells you how much. The colour shows which Claude did the work. Choose today, 7 days, 30 days, all time, or your own days. You can also count steps or words instead of money.
+### Week: what is left, and what used it up
+
+A glass that empties while Claude works, with about how much is left and when it fills up again.
+
+<img src="docs/glass.webp" alt="Liquid pours into a glass and settles at 12%, next to what is left in dollars and steps" width="100%">
+
+Under it:
+
+- **Day by day.** One small glass for each day, so you see which day used the most.
+- **When will it be empty?** At the speed of the last hour, the last day and the whole week. The page can warn you at 25%, 10% and 5%.
+- **What used it up.** The chats that took the most of your week, of the last 24 hours, or of the last hour.
+- **Working right now.** The chats that are busy at this moment, and which of them got too long.
+- **Earlier weeks.** How much Claude did in the weeks before.
+
+<img src="docs/week.webp" alt="Eight small glasses for the days of the week, when the week will be empty, and the chats that used it up" width="100%">
+
+Claude does not write down how much of your plan is left. So you type the percentage it shows you once, and the glass follows your work from there.
+
+### Work: how much Claude did
+
+One book is a fixed amount of money, and the page tells you how much. The colour shows which Claude did the work. Choose today, 7 days, 30 days, all time, or your own days. **Click a pile to open that day.** You can also count steps, words or tokens instead of money.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/top-dark.webp">
   <img src="docs/top-light.webp" alt="A stack of books for each of the last 7 days" width="100%">
 </picture>
 
-### What is left this week
+Below the books: how many chats and steps, what one step costs, how long Claude worked, and whether that is more or less than before. Then your projects, and the Claudes who did the work.
 
-A glass that empties while Claude works. It shows about how much is left, how long that lasts at your speed, how many steps it is enough for, and when it fills up again.
+### Money: where it goes
 
-<img src="docs/glass.webp" alt="Liquid pours into a glass and settles at 12%, next to what is left in dollars, steps and days" width="100%">
-
-Claude does not write down how much of your plan is left. So you type the percentage it shows you once, and the glass follows your work from there.
-
-### Where the money goes
-
-A hundred coins, sorted by what they paid for. Beside them, the Claudes who did the work.
+A hundred coins, sorted by what they paid for. Next to that, what the same work would cost with one Claude only, and today's prices.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/money-dark.webp">
-  <img src="docs/money-light.webp" alt="100 coins in four colours, and rows of people for Opus, Fable, Sonnet and Haiku" width="100%">
+  <img src="docs/money-light.webp" alt="100 coins in four colours, the same work with one Claude, and the prices" width="100%">
 </picture>
 
-### What could be saved
+### Save: tips from your own chats
 
-Very long chats, long breaks and small jobs on a strong Claude all cost extra. You see how much, and which chats to look at first.
+Very long chats, long breaks and small jobs on a strong Claude all cost extra. Each tip names the chat, says what it could save, and tells you what to do. Type what you pay each month to see if your plan is worth it.
 
-<img src="docs/save.webp" alt="Three kinds of waste, counted in coins, next to the six chats where most could be saved" width="100%">
+<img src="docs/save.webp" alt="Tips on a yellow panel, three kinds of waste counted in coins, and the chats where most could be saved" width="100%">
 
-### Tips from your own chats
+### Chats: the few that cost the most
 
-Each tip names the chat, says what it could save, and tells you what to do. Type what you pay each month to see if your plan is worth it.
-
-<img src="docs/tips.webp" alt="Tips on a yellow panel, each with a saving and one thing to do, and a box for the price of your plan" width="100%">
-
-### Every token
-
-How many tokens were read again, saved, written or new, for each day, chat, project or Claude.
-
-<img src="docs/tokens.webp" alt="Pages that show four kinds of tokens, and a table with the tokens of each day" width="100%">
-
-### The story of one chat
-
-Click any chat. You see how it grew, what it cost, and what Claude did in it.
+How much of the money your biggest chats took. Find a chat by name, sort the list, or save it as a spreadsheet. Click any chat to see how it grew, what it cost, its most expensive steps, and what Claude did in it.
 
 <table>
 <tr>
 <td width="69%"><img src="docs/chat.webp" alt="One chat: how long it got, and what the money went on"></td>
-<td width="31%"><img src="docs/phone.webp" alt="The same dashboard in a narrow window"></td>
+<td width="31%"><img src="docs/phone.webp" alt="The same dashboard in a narrow window, with the seven pages at the bottom"></td>
 </tr>
 </table>
+
+### Habits: when you work with Claude
+
+Your busiest hours, your last 12 months in one picture, what Claude did, and how many chats worked at the same time.
+
+<img src="docs/habits.webp" alt="Squares for every hour of the week and for every day of the year" width="100%">
+
+### Tokens: every one of them
+
+How many tokens were read again, saved, written or new, for each day, chat, project or Claude. The words are explained at the bottom.
+
+<img src="docs/tokens.webp" alt="Pages that show four kinds of tokens, and a table with the tokens of each day" width="100%">
 
 ### And also
 
 | | |
 | :-- | :-- |
-| **Every chat** | Find a chat by name, sort the list, or save it as a spreadsheet with all the token numbers |
-| **Your week** | The hours when you work with Claude the most |
-| **Your last 12 months** | Every day in one picture, with your longest run |
-| **Which projects** | Click a project to see only its chats |
-| **What Claude did** | How often it ran commands, opened files or searched the web |
-| **What Claude costs** | Today's prices, and older versions too |
-| **What the words mean** | Token, step, helper and memory, each in a sentence or two |
 | **Any currency** | Dollars, euros, rupees, dirhams and 150 more. The page remembers your choice |
 | **Light and dark** | A switch at the top. The page remembers your choice |
 | **Hide names** | Turns names into "Chat 1" and "Project 1", so you can share a screenshot |
@@ -194,6 +201,8 @@ If Claude says you used 88% of the week, and your records say that work was wort
 
 Claude only gives a round number, so the page also shows the lowest and highest it can be. A reading near 100% is more exact than one near 0%.
 
+One percent is not worth the same every week, so a number from this week counts more than the older ones. "When will it be empty?" divides what is left by the money used in each hour.
+
 It cannot see work on other computers or in normal Claude chats, which use the same plan. Anthropic does not say exactly how it counts, so type a new number now and then.
 
 </details>
@@ -225,6 +234,7 @@ They are estimates of the most you could save. Some of that work was useful, and
 | `start.py` | Starts everything |
 | `app/engine.py` | Reads the records and does the sums |
 | `app/glass.py` | Works out what is left of the week |
+| `app/week.py` | Finds what used the week up, day by day and chat by chat |
 | `app/prices.json` | The prices |
 | `app/rates.py`, `app/rates.json` | The exchange rates |
 | `app/server.py` | Shows the page to your browser |

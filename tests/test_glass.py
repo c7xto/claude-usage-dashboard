@@ -45,6 +45,22 @@ class GlassTest(unittest.TestCase):
         self.assertAlmostEqual(now["full"], 100)
         self.assertAlmostEqual(now["left"], 50)
 
+    def test_a_reading_of_this_week_beats_a_higher_one_of_last_week(self):
+        g = Glass()
+        g.add(99, START, START - 3600)
+        g.add(4, RESET, START + 3600)
+        steps = [step(-7200, 99), step(60, 8), step(5 * 3600, 72)]
+        self.assertAlmostEqual(g.left(steps, START + 3600)["full"], 100)  # 4% is too rough
+        g.add(40, RESET, START + 6 * 3600)
+        self.assertAlmostEqual(g.left(steps, START + 6 * 3600)["full"], 200)
+
+    def test_a_reading_without_any_records_uses_the_older_one(self):
+        g = Glass()
+        g.add(88, START, START - 3600)
+        g.add(10, RESET, START + 3600)
+        now = g.left([step(-7200, 88), step(2 * 3600, 40)], START + 3 * 3600)
+        self.assertAlmostEqual(now["left"], 50)
+
     def test_steps_left_for_each_claude(self):
         steps = [step(60, 2), step(70, 4), step(80, 1, "claude-sonnet-5-6"), step(90, 1, "claude-sonnet-5-6")]
         now = self.glass((10, 80)).left(steps, START + 10 * 3600)

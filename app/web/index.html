@@ -19,6 +19,12 @@
   <symbol id="screen" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M1 3h22v14h-9v2h4v3H6v-3h4v-2H1Zm3 3v8h16V6Z"/></symbol>
   <symbol id="other-i" viewBox="0 0 24 24"><path d="M2 2h9v9H2ZM13 2h9v9h-9ZM2 13h9v9H2ZM13 13h9v9h-9Z"/></symbol>
   <symbol id="sheet" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 1h18v22H3Zm3 4v2h12V5Zm0 4v2h12V9Zm0 4v2h12v-2Zm0 4v2h7v-2Z"/></symbol>
+  <symbol id="glass-i" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 1h20l-3 22H5Zm3.4 3 .8 6h11.6l.8-6Z"/></symbol>
+  <symbol id="book-i" viewBox="0 0 24 24"><path d="M2 2h17v6H2ZM5 9.5h17v6H5ZM2 17h17v6H2Z"/></symbol>
+  <symbol id="coin-i" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 1a11 11 0 1 1 0 22 11 11 0 0 1 0-22Zm0 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Z"/></symbol>
+  <symbol id="less-i" viewBox="0 0 24 24"><path d="M9 1h6v9h5.5L12 18.5 3.500 10H9ZM2 20h20v3H2Z"/></symbol>
+  <symbol id="chat-i" viewBox="0 0 24 24"><path d="M1 3h22v14H12l-6 6v-6H1Z"/></symbol>
+  <symbol id="clock-i" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 1a11 11 0 1 1 0 22 11 11 0 0 1 0-22Zm-1.500 4.500v7.300l5.600 4 1.700-2.500-4.300-3V5.500Z"/></symbol>
   <symbol id="folder" viewBox="0 0 24 24"><path d="M1 4h8l2 3h12v14H1Z"/></symbol>
   <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5.5"/><path d="M11 0h2v4h-2ZM11 20h2v4h-2ZM0 11h4v2H0ZM20 11h4v2h-4ZM2.8 4.2l1.4-1.4L7 5.6 5.6 7ZM17 18.4l1.4-1.4 2.8 2.8-1.4 1.4ZM2.8 19.8 5.6 17 7 18.4l-2.8 2.8ZM17 5.6l2.8-2.8 1.4 1.4L18.4 7Z"/></symbol>
   <symbol id="moon" viewBox="0 0 24 24"><path d="M10 1.5A8.5 8.5 0 0 0 22.5 13 11 11 0 1 1 10 1.5Z"/></symbol>
@@ -26,33 +32,26 @@
 </svg>
 
 <header class="bar">
-  <a class="brand" href="#top"><img src="/icon.svg" alt="" width="34" height="34">Claude usage</a>
-  <div class="tabs" id="tabs" role="group" aria-label="Choose the time">
-    <button data-r="1">Today</button><button data-r="7">7 days</button><button data-r="30">30 days</button><button data-r="0">All time</button><button data-r="own">Pick days</button>
-  </div>
+  <a class="brand" href="#/work"><img src="/icon.svg" alt="" width="34" height="34">Claude usage</a>
+  <a class="mini" id="mini" href="#/week" hidden><span class="sg"><span><i></i></span></span><b id="miniText"></b></a>
   <div class="acts">
     <button class="word" id="refresh">Read new chats</button>
     <button class="word" id="names" aria-pressed="false">Hide names</button>
     <select id="currency" aria-label="Currency" title="Choose your currency"><option value="USD">USD</option></select>
     <button class="theme" id="theme" role="switch" aria-checked="false" aria-label="Dark theme"><span class="t-l"><svg><use href="#sun"/></svg>Light</span><span class="t-d"><svg><use href="#moon"/></svg>Dark</span></button>
   </div>
-  <form class="own" id="own" hidden><label>From <input type="date" id="first" required></label><label>to <input type="date" id="last" required></label><button>Show</button></form>
+  <nav class="views" id="views" aria-label="Pages"><a href="#/week"><svg aria-hidden="true"><use href="#glass-i"/></svg>Week</a><a href="#/work"><svg aria-hidden="true"><use href="#book-i"/></svg>Work</a><a href="#/money"><svg aria-hidden="true"><use href="#coin-i"/></svg>Money</a><a href="#/save"><svg aria-hidden="true"><use href="#less-i"/></svg>Save</a><a href="#/chats"><svg aria-hidden="true"><use href="#chat-i"/></svg>Chats</a><a href="#/habits"><svg aria-hidden="true"><use href="#clock-i"/></svg>Habits</a><a href="#/tokens"><svg aria-hidden="true"><use href="#sheet"/></svg>Tokens</a></nav>
   <div class="thin" id="thin" aria-hidden="true"><i></i></div>
 </header>
+<div class="when" id="whenRow">
+  <div class="tabs" id="tabs" role="group" aria-label="Choose the time">
+    <button data-r="1">Today</button><button data-r="7">7 days</button><button data-r="30">30 days</button><button data-r="0">All time</button><button data-r="own">Pick days</button>
+  </div>
+  <form class="own" id="own" hidden><label>From <input type="date" id="first" required></label><label>to <input type="date" id="last" required></label><button>Show</button></form>
+</div>
 
 <main id="top">
-  <section class="plate first" id="when">
-    <p class="demo" id="demo" hidden>These are made-up chats, so you can look around.</p>
-    <h1><span id="lead">Claude did work</span> worth about <b id="money">$0</b></h1>
-    <p class="compare" id="compare"></p>
-    <div class="show"><div class="stacks" id="stacks"></div><div class="days" id="days" aria-hidden="true"></div></div>
-    <div class="key-row"><p class="unit" id="unit"></p><div class="legend" id="legend"></div>
-      <div class="switch" id="metric" role="group" aria-label="What to count"><span>Count</span><button data-m="cost" aria-pressed="true">money</button><button data-m="steps" aria-pressed="false">steps</button><button data-m="output" aria-pressed="false">words</button><button data-m="tokens" aria-pressed="false">tokens</button></div></div>
-  </section>
-
-  <p class="story" id="story"></p>
-
-  <section class="plate full glass" id="glass">
+  <section data-view="week" class="lead sky glass" id="glass">
     <div class="show glass-pic">
       <svg id="cup" viewBox="0 0 240 300" role="img" aria-label="A glass">
         <defs><clipPath id="inside"><path d="M22 8H218L196 288H44Z"/></clipPath></defs>
@@ -69,8 +68,7 @@
       </svg>
     </div>
     <div>
-      <h2>What is left this week</h2>
-      <p class="left" id="left"></p>
+      <h1 class="left" id="left">Looking at your week</h1>
       <p class="sure" id="sure"></p>
       <div id="leftRows"></div>
       <details id="readingBox"><summary>Tell the glass what Claude says</summary>
@@ -80,89 +78,160 @@
     </div>
   </section>
 
-  <section class="plate a" id="money-goes">
-    <h2 id="coinTitle">Out of every $100</h2>
-    <div class="show coins-wrap"><div class="coins" id="coins"></div><div class="coin-key" id="coinKey"></div></div>
-    <p class="note">Claude forgets everything between steps, so it reads the whole chat again before each one. That is why long chats cost more. <span id="saved"></span></p>
+  <section data-view="week" class="plate full" id="dayByDay">
+    <h2>Day by day</h2>
+    <p class="unit">Each glass shows what was left at the end of the day. The light part is what that day used.</p>
+    <div class="show"><div class="shelf" id="shelf"></div></div>
   </section>
 
-  <section class="plate b" id="models">
-    <h2>Who did the work</h2>
-    <div class="show"><div class="men" id="men"></div></div>
-    <p class="note">One person is 5% of the work.</p>
-    <details><summary>Show every version</summary><div class="scroll"><table><thead><tr><th>Claude</th><th>Steps</th><th>Words</th><th>Worth</th></tr></thead><tbody id="versions"></tbody></table></div></details>
+  <div data-view="week" class="a">
+  <section class="plate" id="pace">
+    <h2>When will it be empty?</h2>
+    <div id="paceRows"></div>
+    <button class="line" id="warn" aria-pressed="false">Warn me at 25%, 10% and 5%</button>
+    <p class="note" id="warnText">The warning works while this page is open, also behind other windows.</p>
+  </section>
+  <section class="plate" id="live">
+    <h2>Working right now</h2>
+    <p class="unit" id="liveUnit"></p>
+    <div class="show" id="liveRows"></div>
+  </section>
+  </div>
+
+  <section data-view="week" class="plate b" id="used">
+    <h2>What used it up</h2>
+    <div class="switch by" id="usedBy" role="group" aria-label="Choose the time"><button data-w="week" aria-pressed="true">this week</button><button data-w="day" aria-pressed="false">last 24 hours</button><button data-w="hour" aria-pressed="false">last hour</button></div>
+    <p class="unit" id="usedUnit"></p>
+    <div class="show" id="usedRows"></div>
+    <p class="note" id="usedText"></p>
   </section>
 
-  <section class="plate a" id="waste">
-    <h2>What could be saved</h2>
-    <p class="unit">One coin is 1% of the work.</p>
-    <div class="show" id="wasteRows"></div>
-    <p class="note" id="wasteText"></p>
+  <section data-view="week" class="plate full" id="weeks">
+    <h2>Earlier weeks</h2>
+    <p class="unit" id="weekUnit"></p>
+    <div class="show" id="weekRows"></div>
   </section>
 
-  <section class="plate b" id="save">
-    <h2>Chats where you could save most</h2>
-    <p class="unit" id="saveUnit"></p>
-    <div class="show" id="saveRows"></div>
+  <section data-view="work" class="lead sky" id="when">
+    <p class="demo" id="demo" hidden>These are made-up chats, so you can look around.</p>
+    <h1><span id="lead">Claude did work</span> worth about <b id="money">$0</b></h1>
+    <p class="compare" id="compare"></p>
+    <div class="show"><div class="stacks" id="stacks"></div><div class="days" id="days" aria-hidden="true"></div></div>
+    <div class="key-row"><p class="unit" id="unit"></p><div class="legend" id="legend"></div>
+      <div class="switch" id="metric" role="group" aria-label="What to count"><span>Count</span><button data-m="cost" aria-pressed="true">money</button><button data-m="steps" aria-pressed="false">steps</button><button data-m="output" aria-pressed="false">words</button><button data-m="tokens" aria-pressed="false">tokens</button></div></div>
   </section>
 
-  <section class="plate full tips-plate" id="tips">
-    <h2>Tips from your own chats</h2>
-    <ol class="tips" id="tipList"></ol>
-    <p class="tips-note" id="tipNote"></p>
-    <form class="plan" id="plan"><label for="planPrice">I pay Claude each month</label><span class="dollar"><span id="planSign">$</span><input id="planPrice" type="number" min="0" step="any" inputmode="decimal" placeholder="100"></span><output id="planOut" for="planPrice">Type what you pay to see if it is worth it.</output></form>
-  </section>
-
-  <section class="plate full" id="tokens">
-    <div class="head"><h2>Every token</h2><p class="unit" id="tokenUnit"></p></div>
-    <div class="show" id="tokenRows"></div>
-    <p class="note" id="tokenText"></p>
-    <div class="switch by" id="tokenBy" role="group" aria-label="Show tokens for each"><span>For each</span><button data-by="day" aria-pressed="true">day</button><button data-by="chat" aria-pressed="false">chat</button><button data-by="project" aria-pressed="false">project</button><button data-by="model" aria-pressed="false">Claude</button></div>
-    <div class="scroll"><table><thead><tr><th id="tokenName">Day</th><th>All tokens</th><th>Read again</th><th>Saved to memory</th><th>Written</th><th>Brand new</th></tr></thead><tbody id="tokenList"></tbody></table></div>
-    <button class="line" id="tokenMore"></button>
-  </section>
-
-  <section class="plate full" id="chats">
-    <div class="head"><h2>Every chat</h2><p class="unit" id="chatUnit"></p><div class="find"><input type="search" id="search" placeholder="Find a chat" aria-label="Find a chat"><button class="line" id="csv">Save as spreadsheet</button></div></div>
-    <p class="chip" id="chip" hidden></p>
-    <div class="show"><div class="scroll"><table class="list"><thead id="chatHead"></thead><tbody id="chatRows"></tbody></table></div></div>
-    <button class="line" id="more"></button>
-  </section>
-
-  <section class="plate b" id="hours">
-    <h2>Your week, hour by hour</h2>
-    <div class="show"><div class="heat" id="heat"></div></div>
-    <p class="note" id="heatText"></p>
-  </section>
-
-  <section class="plate a" id="projects">
+  <section data-view="work" class="facts" id="facts" aria-label="The time in numbers"></section>
+  <p data-view="work" class="story" id="story"></p>
+  <section data-view="work" class="plate a" id="projects">
     <h2>Which projects</h2>
     <p class="unit" id="projectUnit"></p>
     <div class="show" id="projectRows"></div>
     <details id="allProjects"><summary>Show every project</summary><div class="scroll"><table><tbody id="projectList"></tbody></table></div></details>
   </section>
 
-  <section class="plate full" id="year">
-    <h2>Your last 12 months</h2>
-    <div class="show scroll" id="calScroll"><div class="cal" id="cal"></div></div>
-    <p class="note" id="yearText"></p>
+  <section data-view="work" class="plate b" id="models">
+    <h2>Who did the work</h2>
+    <div class="show"><div class="men" id="men"></div></div>
+    <p class="note">One person is 5% of the work.</p>
+    <details><summary>Show every version</summary><div class="scroll"><table><thead><tr><th>Claude</th><th>Steps</th><th>Words</th><th>Worth</th></tr></thead><tbody id="versions"></tbody></table></div></details>
   </section>
 
-  <section class="plate a" id="tools">
-    <h2>What Claude did</h2>
-    <p class="unit" id="toolUnit"></p>
-    <div class="show" id="toolRows"></div>
-    <details><summary>Show every tool</summary><div class="scroll"><table><tbody id="toolList"></tbody></table></div></details>
+  <section data-view="money" class="lead leaf" id="money-goes">
+    <h1 id="moneyLead">Where the money goes</h1>
+    <p class="unit" id="coinTitle"></p>
+    <div class="show coins-wrap"><div class="coins" id="coins"></div><div class="coin-key" id="coinKey"></div></div>
+    <p class="note">Claude forgets everything between steps, so it reads the whole chat again before each one. That is why long chats cost more. <span id="saved"></span></p>
   </section>
 
-  <section class="plate b" id="prices">
+  <section data-view="money" class="plate a" id="same">
+    <h2>The same work with one Claude</h2>
+    <p class="unit" id="sameUnit"></p>
+    <div class="show" id="sameRows"></div>
+    <p class="note">This counts the same tokens at other prices. A smaller Claude can need more steps, or do the job less well.</p>
+  </section>
+
+  <section data-view="money" class="plate b" id="prices">
     <h2>What Claude costs</h2>
     <div class="scroll"><table><thead><tr><th>Claude</th><th>Reads</th><th>Re-reads</th><th>Writes</th></tr></thead><tbody id="priceNow"></tbody></table></div>
     <details><summary>Show older versions</summary><div class="scroll"><table><thead><tr><th>Claude</th><th>Reads</th><th>Re-reads</th><th>Writes</th></tr></thead><tbody id="priceOld"></tbody></table></div></details>
     <p class="note" id="priceText"></p>
   </section>
 
-  <section class="plate full words" id="words">
+  <section data-view="save" class="lead sun" id="tips">
+    <h1 id="saveLead">Tips from your own chats</h1>
+    <ol class="tips" id="tipList"></ol>
+    <p class="tips-note" id="tipNote"></p>
+    <form class="plan" id="plan"><label for="planPrice">I pay Claude each month</label><span class="dollar"><span id="planSign">$</span><input id="planPrice" type="number" min="0" step="any" inputmode="decimal" placeholder="100"></span><output id="planOut" for="planPrice">Type what you pay to see if it is worth it.</output></form>
+  </section>
+
+  <section data-view="save" class="plate a" id="waste">
+    <h2>What could be saved</h2>
+    <p class="unit">One coin is 1% of the work.</p>
+    <div class="show" id="wasteRows"></div>
+    <p class="note" id="wasteText"></p>
+  </section>
+
+  <section data-view="save" class="plate b" id="save">
+    <h2>Chats where you could save most</h2>
+    <p class="unit" id="saveUnit"></p>
+    <div class="show" id="saveRows"></div>
+  </section>
+
+  <section data-view="chats" class="lead sky" id="few">
+    <h1 id="fewLead">Your chats</h1>
+    <p class="unit">One coin is 1% of the money.</p>
+    <div class="show coins-wrap"><div class="coins" id="fewCoins"></div><div class="coin-key" id="fewKey"></div></div>
+  </section>
+
+  <section data-view="chats" class="plate full" id="chats">
+    <div class="head"><h2>Every chat</h2><p class="unit" id="chatUnit"></p><div class="find"><input type="search" id="search" placeholder="Find a chat" aria-label="Find a chat"><button class="line" id="csv">Save as spreadsheet</button></div></div>
+    <p class="chip" id="chip" hidden></p>
+    <div class="show"><div class="scroll"><table class="list"><thead id="chatHead"></thead><tbody id="chatRows"></tbody></table></div></div>
+    <button class="line" id="more"></button>
+  </section>
+
+  <section data-view="habits" class="lead rose" id="hours">
+    <h1 id="hoursLead">Your week, hour by hour</h1>
+    <div class="show"><div class="heat" id="heat"></div></div>
+    <p class="note" id="heatText"></p>
+  </section>
+
+  <section data-view="habits" class="plate full" id="year">
+    <h2>Your last 12 months</h2>
+    <div class="show scroll" id="calScroll"><div class="cal" id="cal"></div></div>
+    <p class="note" id="yearText"></p>
+  </section>
+
+  <section data-view="habits" class="plate a" id="tools">
+    <h2>What Claude did</h2>
+    <p class="unit" id="toolUnit"></p>
+    <div class="show" id="toolRows"></div>
+    <details><summary>Show every tool</summary><div class="scroll"><table><tbody id="toolList"></tbody></table></div></details>
+  </section>
+
+  <section data-view="habits" class="plate b" id="once">
+    <h2>Chats at the same time</h2>
+    <p class="unit" id="onceUnit"></p>
+    <div class="show" id="onceRows"></div>
+    <p class="note" id="onceText"></p>
+  </section>
+
+  <section data-view="tokens" class="lead sky" id="tokens">
+    <h1 id="tokenLead">Every token</h1>
+    <p class="unit" id="tokenUnit"></p>
+    <div class="show" id="tokenRows"></div>
+    <p class="note" id="tokenText"></p>
+  </section>
+
+  <section data-view="tokens" class="plate full" id="tokenTable">
+    <h2>Tokens, line by line</h2>
+    <div class="switch by" id="tokenBy" role="group" aria-label="Show tokens for each"><span>For each</span><button data-by="day" aria-pressed="true">day</button><button data-by="chat" aria-pressed="false">chat</button><button data-by="project" aria-pressed="false">project</button><button data-by="model" aria-pressed="false">Claude</button></div>
+    <div class="scroll"><table><thead><tr><th id="tokenName">Day</th><th>All tokens</th><th>Read again</th><th>Saved to memory</th><th>Written</th><th>Brand new</th></tr></thead><tbody id="tokenList"></tbody></table></div>
+    <button class="line" id="tokenMore"></button>
+  </section>
+
+  <section data-view="tokens" class="plate full words" id="words">
     <h2>What the words mean</h2>
     <dl>
       <div><dt>Token</dt><dd>A small piece of a word. Claude counts its work in tokens. Four tokens are about three words.</dd></div>

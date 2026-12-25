@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import engine, glass, rates
+from . import engine, glass, rates, week
 
 WEB = Path(__file__).parent / "web"
 FILES = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
@@ -90,6 +90,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(self.server.rates.now)
         elif url.path == "/api/glass":
             self.send(self.server.glass.left(store.load()[0]))
+        elif url.path == "/api/week":
+            self.send(week.week(store, self.server.glass))
         elif url.path == "/api/summary":
             try:
                 first, last = (date.fromisoformat(query[k]) if query.get(k) else None for k in ("first", "last"))
